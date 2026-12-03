@@ -5,12 +5,12 @@ on:
   pull_request:
     branches: [main, master, feature/opentopo-standalone-apk]
     paths:
-      - "agis14/**"
+      - "aGIS_Build_1.zip"
       - ".github/workflows/build-android.yml"
   push:
     branches: [main, master, feat/arcgis-pro-ribbon-workspace, feature/labels-reorder-on-ribbon, feature/opentopo-standalone-apk]
     paths:
-      - "agis14/**"
+      - "aGIS_Build_1.zip"
       - ".github/workflows/build-android.yml"
   workflow_dispatch:
 
@@ -29,11 +29,23 @@ jobs:
     timeout-minutes: 180
 
     steps:
-      - name: Checkout aGIS source
+      - name: Checkout build repository
         uses: actions/checkout@v4
-        with:
-          repository: Akib-du/agis
-          ref: feature/kml-kmz-import-export
+
+      - name: Extract uploaded aGIS source archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/agis-source"
+          unzip -q aGIS_Build_1.zip -d "$RUNNER_TEMP/agis-source"
+          SOURCE_ROOT="$(find "$RUNNER_TEMP/agis-source" -mindepth 1 -maxdepth 1 -type d | head -n 1)"
+          test -n "$SOURCE_ROOT"
+          test -d "$SOURCE_ROOT/agis14"
+          rm -rf agis14
+          cp -a "$SOURCE_ROOT/agis14" ./agis14
+          test -f agis14/settings.gradle.kts
+          test -f agis14/app/build.gradle.kts
+          echo "Building uploaded archive source: $(basename "$SOURCE_ROOT")"
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
