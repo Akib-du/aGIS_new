@@ -6,11 +6,13 @@ on:
     branches: [main, master, feature/opentopo-standalone-apk]
     paths:
       - "aGIS_Build_1.zip"
+      - "feature-patches/**"
       - ".github/workflows/build-android.yml"
   push:
     branches: [main, master, feat/arcgis-pro-ribbon-workspace, feature/labels-reorder-on-ribbon, feature/opentopo-standalone-apk]
     paths:
       - "aGIS_Build_1.zip"
+      - "feature-patches/**"
       - ".github/workflows/build-android.yml"
   workflow_dispatch:
 
@@ -46,6 +48,15 @@ jobs:
           test -f agis14/settings.gradle.kts
           test -f agis14/app/build.gradle.kts
           echo "Building uploaded archive source: $(basename "$SOURCE_ROOT")"
+
+      - name: Apply GIS classification, multi-add and KML improvements
+        shell: bash
+        run: |
+          set -euo pipefail
+          base64 --decode feature-patches/agis-features.patch.gz.b64 | gzip -d | git apply --check
+          base64 --decode feature-patches/agis-features.patch.gz.b64 | gzip -d | git apply
+          python -m py_compile agis14/app/src/main/python/agis_runtime.py
+          echo "GIS feature patch applied and Python syntax validated."
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
