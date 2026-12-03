@@ -1,0 +1,323 @@
+name: Build aGIS Android APK
+# Build the integrated aGIS application with native OpenTopography DEM download.
+
+on:
+  pull_request:
+    branches: [main, master, feature/opentopo-standalone-apk]
+    paths:
+      - "agis14/**"
+      - ".github/workflows/build-android.yml"
+  push:
+    branches: [main, master, feat/arcgis-pro-ribbon-workspace, feature/labels-reorder-on-ribbon, feature/opentopo-standalone-apk]
+    paths:
+      - "agis14/**"
+      - ".github/workflows/build-android.yml"
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: read
+
+concurrency:
+  # Keep push and pull_request validation runs from cancelling each other.
+  group: agis-android-arm64-build-${{ github.event_name }}
+  cancel-in-progress: true
+
+jobs:
+  build-android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+
+    steps:
+      - name: Checkout aGIS source
+        uses: actions/checkout@v4
+        with:
+          repository: Akib-du/agis
+          ref: feature/kml-kmz-import-export
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: "platform-tools platforms;android-35 build-tools;35.0.0 ndk;30.0.16248370 cmake;3.22.1"
+
+      - name: Export Android NDK path
+        shell: bash
+        run: |
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/30.0.16248370" >> "$GITHUB_ENV"
+          test -f "$ANDROID_HOME/ndk/30.0.16248370/build/cmake/android.toolchain.cmake"
+
+      - name: Set up Python 3.13 for Chaquopy
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Download the existing GDAL Android ARM64 prefix
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/gdal"
+          curl --fail --location --retry 8 --retry-all-errors --retry-delay 5 \
+            "https://github.com/Akib-du/GDAL/releases/download/android-gdal-3.12.4-arm64-api24/gdal-prefix.tgz" \
+            -o "$RUNNER_TEMP/gdal-prefix.tgz"
+          tar -xzf "$RUNNER_TEMP/gdal-prefix.tgz" -C "$RUNNER_TEMP/gdal"
+          P="$RUNNER_TEMP/gdal/arm64-android-gis"
+          # Validate the actual installed runtime prefix, not CMake package files
+          # that are not required by this JNI-based app build.
+          test -s "$P/include/gdal.h"
+          test -s "$P/lib/libgdal.so"
+          test -d "$P/share/gdal"
+          test -d "$P/share/proj"
+          echo "GDAL_PREFIX=$P" >> "$GITHUB_ENV"
+          mkdir -p agis14/app/src/main/assets/gdal-data agis14/app/src/main/assets/proj-data
+          cp -a "$P/share/gdal/." agis14/app/src/main/assets/gdal-data/
+          cp -a "$P/share/proj/." agis14/app/src/main/assets/proj-data/
+
+      - name: Package GDAL shared-library dependencies for Rasterio
+        shell: bash
+        run: |
+          set -euo pipefail
+          P="$GDAL_PREFIX"
+          DEST=agis14/app/src/main/jniLibs/arm64-v8a
+          mkdir -p "$DEST"
+          shopt -s nullglob
+          copied=0
+          for LIB in "$P"/lib/*.so "$P"/lib/*.so.*; do
+            NAME="$(basename "$LIB")"
+            # CMake/AGP already packages this direct imported target.
+            [[ "$NAME" == "libgdal.so" ]] && continue
+            install -m 755 "$LIB" "$DEST/$NAME"
+            copied=$((copied + 1))
+          done
+          # Some GDAL dependency libraries use nonstandard install subdirectories or
+          # versioned filenames. Resolve their exact SONAMEs across the full prefix.
+          for DEP in libcurl-d.so libpng16d.so libqhull_rd.so libtiffd.so; do
+            FOUND="$(find "$P" \( -type f -o -type l \) \( -name "$DEP" -o -name "$DEP.*" \) -print -quit)"
+            if [[ -z "$FOUND" ]]; then
+              echo "Required GDAL dependency not found in prefix: $DEP"
+              find "$P" -iname "*${DEP#lib}*" -print | head -30 || true
+              exit 1
+            fi
+            install -m 755 "$FOUND" "$DEST/$DEP"
+          done
+          NDK_CXX="$(find "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android" -name libc++_shared.so -type f | head -n 1)"
+          test -n "$NDK_CXX"
+          install -m 755 "$NDK_CXX" "$DEST/libc++_shared.so"
+          test -s "$DEST/libproj.so"
+          test -s "$DEST/libgeos_c.so"
+          echo "Packaged $copied GDAL runtime shared libraries plus libc++_shared.so"
+
+      - name: Download saved Android NumPy wheel
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p agis14/app/wheels
+          curl --fail --location --retry 8 --retry-all-errors --retry-delay 5 \
+            "https://github.com/Akib-du/GDAL/releases/download/android-numpy-2.3.2-cp313/numpy-2.3.2-1-cp313-cp313-android_24_arm64_v8a.whl" \
+            -o agis14/app/wheels/numpy-2.3.2-1-cp313-cp313-android_24_arm64_v8a.whl
+          python -m zipfile -t agis14/app/wheels/numpy-2.3.2-1-cp313-cp313-android_24_arm64_v8a.whl
+
+      - name: Download and validate saved Android Rasterio wheel
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p agis14/app/wheels
+          RASTERIO_WHEEL=agis14/app/wheels/rasterio-1.4.3-cp313-cp313-android_24_arm64_v8a.whl
+          curl --fail --location --retry 8 --retry-all-errors --retry-delay 5 \
+            "https://github.com/Akib-du/GDAL/releases/download/android-rasterio-1.4.3-cp313/rasterio-1.4.3-cp313-cp313-android_24_arm64_v8a.whl" \
+            -o "$RASTERIO_WHEEL"
+          echo "7e97fae872fb62fefa8470fe44d4921071e876acd97d408891ff04155c76f7af  $RASTERIO_WHEEL" | sha256sum --check -
+          python -m zipfile -t "$RASTERIO_WHEEL"
+          python - <<'PY'
+          import zipfile
+          wheel = "agis14/app/wheels/rasterio-1.4.3-cp313-cp313-android_24_arm64_v8a.whl"
+          with zipfile.ZipFile(wheel) as z:
+              names = z.namelist()
+              extensions = [n for n in names if n.startswith("rasterio/") and n.endswith(".so")]
+              assert extensions, "Rasterio wheel contains no Android extension modules"
+              assert any(n.endswith(".dist-info/METADATA") for n in names), "Wheel metadata missing"
+              print(f"Validated Rasterio wheel: {len(extensions)} native extension modules")
+          PY
+
+      - name: Download and verify GDAL 3.12.4 Python bindings (osgeo) wheel
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p agis14/app/wheels
+          GDAL_WHEEL=agis14/app/wheels/gdal-3.12.4-cp313-cp313-android_24_arm64_v8a.whl
+          curl --fail --location --retry 8 --retry-all-errors --retry-delay 5 \
+            "https://github.com/Akib-du/GDAL/releases/download/android-gdal-python-3.12.4-cp313/gdal-3.12.4-cp313-cp313-android_24_arm64_v8a.whl" \
+            -o "$GDAL_WHEEL"
+          echo "e7223c2d9b87c4c7272da6519f9dcb37f001cbee44f970f04679f1e0b56dd584  $GDAL_WHEEL" | sha256sum --check -
+          python -m zipfile -t "$GDAL_WHEEL"
+          python - "$GDAL_WHEEL" <<'PY'
+          import sys, zipfile
+          wheel = sys.argv[1]
+          with zipfile.ZipFile(wheel) as archive:
+              names = set(archive.namelist())
+              for module in ("osgeo/gdal.py", "osgeo/ogr.py", "osgeo/osr.py", "osgeo/gdal_array.py"):
+                  assert module in names, f"Missing GDAL binding: {module}"
+              native = [name for name in names if name.startswith("osgeo/") and name.endswith(".so")]
+              for prefix in ("_gdal.", "_ogr.", "_osr.", "_gdal_array."):
+                  assert any(name.rsplit("/", 1)[-1].startswith(prefix) for name in native), f"Missing {prefix} extension"
+              print(f"Validated GDAL Python bindings: {len(native)} native osgeo modules")
+          PY
+
+      - name: Download and validate NumPy 2 compatible Matplotlib Android wheel
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          MPL_RUN_ID="$(gh run list \
+            --repo Akib-du/agis \
+            --workflow build-matplotlib-wheel.yml \
+            --branch feat/arcgis-pro-ribbon-workspace \
+            --status success \
+            --limit 1 \
+            --json databaseId \
+            --jq '.[0].databaseId')"
+          if [[ -z "$MPL_RUN_ID" || "$MPL_RUN_ID" == "null" ]]; then
+            echo "No successful Matplotlib Android ARM64 wheel build found"
+            exit 1
+          fi
+
+          ARTIFACT_DIR="$RUNNER_TEMP/matplotlib-artifact"
+          mkdir -p "$ARTIFACT_DIR" agis14/app/wheels
+          gh run download "$MPL_RUN_ID" \
+            --repo Akib-du/agis \
+            --name matplotlib-3.11.1-numpy-2.3.2-cp313-android24-arm64 \
+            --dir "$ARTIFACT_DIR"
+
+          WHEEL_NAME=matplotlib-3.11.1-cp313-cp313-android_24_arm64_v8a.whl
+          WHEEL_SOURCE="$ARTIFACT_DIR/$WHEEL_NAME"
+          WHEEL_DEST="agis14/app/wheels/$WHEEL_NAME"
+          test -s "$WHEEL_SOURCE"
+
+          # Verify the checksum when the artifact includes a well-formed manifest.
+          if [[ -f "$ARTIFACT_DIR/SHA256SUMS" ]] && \
+             grep -Eq "^[0-9a-fA-F]{64}  $WHEEL_NAME$" "$ARTIFACT_DIR/SHA256SUMS"; then
+            (cd "$ARTIFACT_DIR" && sha256sum --check SHA256SUMS)
+          else
+            echo "No valid checksum manifest in this earlier artifact; validating wheel contents."
+          fi
+
+          cp "$WHEEL_SOURCE" "$WHEEL_DEST"
+          python -m zipfile -t "$WHEEL_DEST"
+          python - "$WHEEL_DEST" <<'PY'
+          import pathlib, sys, zipfile
+          wheel = pathlib.Path(sys.argv[1])
+          with zipfile.ZipFile(wheel) as archive:
+              names = archive.namelist()
+              metadata_name = next((n for n in names if n.endswith(".dist-info/METADATA")), None)
+              assert metadata_name, "Wheel metadata missing"
+              metadata = archive.read(metadata_name).decode()
+              assert "Name: matplotlib" in metadata, "Wrong package in wheel"
+              assert "Version: 3.11.1" in metadata, "Unexpected Matplotlib version"
+              assert "Requires-Python: >=3.11" in metadata, "Unexpected Python requirement"
+              assert "Requires-Dist: numpy>=1.25" in metadata, "NumPy 2 compatible requirement missing"
+              extensions = [n for n in names if n.startswith("matplotlib/") and n.endswith(".so")]
+              assert len(extensions) == 8, f"Expected 8 native Matplotlib modules, got {len(extensions)}"
+              assert "matplotlib.libs/libc++_shared-d523468d.so" in names, "Bundled C++ runtime missing"
+              version = next(line.split(": ", 1)[1] for line in metadata.splitlines() if line.startswith("Version:"))
+              print(f"Validated Matplotlib {version} wheel: {len(extensions)} native modules, {wheel.stat().st_size:,} bytes")
+          PY
+
+      - name: Set up Gradle 8.9
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: "8.9"
+
+      - name: Prepare persistent APK signing key
+        shell: bash
+        env:
+          AGIS_KEYSTORE_BASE64: ${{ secrets.AGIS_KEYSTORE_BASE64 }}
+          AGIS_KEYSTORE_PASSWORD: ${{ secrets.AGIS_KEYSTORE_PASSWORD }}
+          AGIS_KEY_ALIAS: ${{ secrets.AGIS_KEY_ALIAS }}
+          AGIS_KEY_PASSWORD: ${{ secrets.AGIS_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${AGIS_KEYSTORE_BASE64:-}" ]]; then
+            echo "::warning::Persistent signing secrets are not configured; this APK will use temporary debug signing."
+            exit 0
+          fi
+          test -n "$AGIS_KEYSTORE_PASSWORD"
+          test -n "$AGIS_KEY_ALIAS"
+          test -n "$AGIS_KEY_PASSWORD"
+          echo "$AGIS_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/agis-update-key.jks"
+          test -s "$RUNNER_TEMP/agis-update-key.jks"
+          echo "AGIS_KEYSTORE_FILE=$RUNNER_TEMP/agis-update-key.jks" >> "$GITHUB_ENV"
+          echo "AGIS_KEYSTORE_PASSWORD=$AGIS_KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+          echo "AGIS_KEY_ALIAS=$AGIS_KEY_ALIAS" >> "$GITHUB_ENV"
+          echo "AGIS_KEY_PASSWORD=$AGIS_KEY_PASSWORD" >> "$GITHUB_ENV"
+          echo "Persistent aGIS signing key prepared."
+
+      - name: Build debug APK
+        working-directory: agis14
+        run: gradle --no-daemon --stacktrace -PagisVersionCode=$((3000 + GITHUB_RUN_NUMBER)) :app:assembleDebug
+
+      - name: Validate packaged GDAL and Rasterio native dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK=agis14/app/build/outputs/apk/debug/app-debug.apk
+          TMP="$RUNNER_TEMP/apk-native-check"
+          mkdir -p "$TMP"
+          unzip -q "$APK" 'lib/arm64-v8a/*' -d "$TMP"
+          unzip -p "$APK" assets/chaquopy/requirements-common.imy > "$TMP/requirements-common.imy"
+          mkdir -p "$TMP/python"
+          unzip -q "$TMP/requirements-common.imy" -d "$TMP/python"
+          python - "$TMP" <<'PY'
+          import pathlib, re, subprocess, sys
+          root = pathlib.Path(sys.argv[1])
+          libdir = root / "lib/arm64-v8a"
+          python_dir = root / "python"
+          python_native = [p for p in python_dir.rglob("*.so*") if p.is_file()]
+          packaged = {p.name for p in libdir.glob("*.so")} | {p.name for p in python_native}
+          system = {"libc.so", "libm.so", "libdl.so", "liblog.so", "libandroid.so",
+                    "libjnigraphics.so", "libz.so", "libEGL.so", "libGLESv1_CM.so",
+                    "libGLESv2.so", "libGLESv3.so", "libvulkan.so", "libOpenSLES.so",
+                    "libaaudio.so", "libnativewindow.so", "libsync.so"}
+          native = list(libdir.glob("*.so")) + python_native
+          missing, errors = set(), []
+          checked = 0
+          for binary in native:
+              try:
+                  out = subprocess.check_output(["readelf", "-d", str(binary)], text=True, stderr=subprocess.STDOUT)
+              except Exception as exc:
+                  errors.append(f"READELF ERROR: {binary} -> {exc}")
+                  continue
+              for dep in re.findall(r"Shared library: \[(.*?)\]", out):
+                  checked += 1
+                  if dep not in packaged and dep not in system:
+                      missing.add((binary.name, dep))
+          report = root / "native-dependency-report.txt"
+          lines = [f"Checked {checked} dependency edges across {len(native)} native binaries."]
+          lines += [f"MISSING: {binary} -> {dep}" for binary, dep in sorted(missing)]
+          lines += errors
+          report.write_text("\n".join(lines) + "\n")
+          print(report.read_text())
+          assert not missing and not errors, report.read_text()
+          assert "libgdal.so" in packaged, "libgdal.so missing from APK"
+          assert any(p.name.startswith("_base.cpython-313") for p in python_native), "Rasterio native extensions missing"
+          assert any(p.name.startswith("_gdal.cpython-313") for p in python_native), "GDAL/osgeo native bindings missing"
+          assert any(p.name.startswith("_gdal_array.cpython-313") for p in python_native), "GDAL NumPy array binding missing"
+          assert any(p.name.startswith("_c_internal_utils.cpython-313") for p in python_native), "Matplotlib native extension missing"
+          assert any(p.name.startswith("_backend_agg.cpython-313") for p in python_native), "Matplotlib Agg backend missing"
+          assert any(p.name.startswith("ft2font.cpython-313") for p in python_native), "Matplotlib font extension missing"
+          PY
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: aGIS-debug-apk-arm64
+          path: |
+            agis14/app/build/outputs/apk/debug/app-debug.apk
+            ${{ runner.temp }}/apk-native-check/native-dependency-report.txt
+          if-no-files-found: error
+          retention-days: 14
