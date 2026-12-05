@@ -81,12 +81,12 @@ if "private fun kmlToLayerTool()" not in source:
 '''
     source = source.replace(marker, methods + marker, 1)
 
-old_result = "                openCode -> {\n"
-new_result = "                kmlToLayerCode -> importKmlKmzUri(uri)\n                openCode -> {\n"
+old_result = "                gdbCode -> {\n"
+new_result = "                kmlToLayerCode -> importKmlKmzUri(uri)\n                gdbCode -> {\n"
 if old_result in source and "kmlToLayerCode -> importKmlKmzUri(uri)" not in source:
     source = source.replace(old_result, new_result, 1)
 elif "kmlToLayerCode -> importKmlKmzUri(uri)" not in source:
-    raise SystemExit("Could not locate openCode result branch")
+    raise SystemExit("Could not locate GDB result branch")
 
 assert "8 -> kmlToLayerTool()" in source
 assert "private fun importKmlKmzUri(uri: Uri)" in source
