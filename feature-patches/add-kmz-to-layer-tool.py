@@ -16,7 +16,7 @@ if menu_start < 0 or menu_end < 0:
 menu = source[menu_start:menu_end]
 if "kmlToLayerTool()" not in menu:
     import re
-    menu_updated, count = re.subn(r"(\b8\s*->\s*)openData\(\)", r"\1kmlToLayerTool()", menu, count=1)
+    menu_updated, count = re.subn(r"(\b8\s*->\s*)(?:openData|openKmlToLayer)\(\)", r"\1kmlToLayerTool()", menu, count=1)
     if count == 0:
         print("Analysis menu block was:")
         print(menu)
