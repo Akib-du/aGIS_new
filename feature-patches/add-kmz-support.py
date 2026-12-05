@@ -35,5 +35,29 @@ if 'lower.endsWith(".kmz")' not in source:
 """
     source = source.replace(marker, kmz_branch + marker, 1)
 
+
+# Preserve polygon geometry from common KMZ/KML exports as well as points and lines.
+if "Point|LineString|Polygon" not in source:
+    source = source.replace(
+        'Regex("<(Point|LineString)>.*?<coordinates>(.*?)</\\\\1>"',
+        'Regex("<(Point|LineString|Polygon)>.*?<coordinates>(.*?)</\\\\1>"',
+        1,
+    )
+    old_geometry = """val geometry = if (match.groupValues[1].equals("Point", true)) factory.createPoint(coords.first())
+                    else if (coords.size >= 2) factory.createLineString(coords.toTypedArray()) else null"""
+    new_geometry = """val geometry = when {
+                    match.groupValues[1].equals("Point", true) -> factory.createPoint(coords.first())
+                    match.groupValues[1].equals("LineString", true) && coords.size >= 2 ->
+                        factory.createLineString(coords.toTypedArray())
+                    match.groupValues[1].equals("Polygon", true) && coords.size >= 3 -> {
+                        val closed = if (coords.first() == coords.last()) coords else coords + coords.first()
+                        if (closed.size >= 4) factory.createPolygon(factory.createLinearRing(closed.toTypedArray())) else null
+                    }
+                    else -> null
+                }"""
+    if old_geometry not in source:
+        raise SystemExit("Could not find the existing KML geometry parser")
+    source = source.replace(old_geometry, new_geometry, 1)
+
 path.write_text(source, encoding="utf-8")
 print("KMZ picker/import support applied")
