@@ -64,7 +64,7 @@ new_block = """        fun cell(text: String, header: Boolean, selected: Boolean
                     entry.first.setBackgroundColor(if (selected) 0xffffdf9e.toInt() else base)
                     entry.second.forEach { it.setBackgroundColor(if (selected) 0xffffdf9e.toInt() else base) }
                 }
-                status.text = "Selected \${layer.name} • feature \${rowIndex + 1}"
+                status.text = "Selected " + layer.name + " • feature " + (rowIndex + 1)
             }
             row.setOnLongClickListener {
                 selectedLayer = active; selectedFeature = rowIndex
