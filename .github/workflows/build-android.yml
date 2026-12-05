@@ -64,10 +64,22 @@ jobs:
           set -euo pipefail
           python feature-patches/add-synchronized-feature-selection.py
           python -m py_compile feature-patches/add-synchronized-feature-selection.py
-          grep -q 'initiallySelected = selectedLayer == active && selectedFeature == rowIndex' agis14/app/src/main/java/com/agis/app/MainActivity.kt
+          grep -q 'initiallySelected = selectedLayer == active && rowIndex in selectedFeatureIndices' agis14/app/src/main/java/com/agis/app/MainActivity.kt
           grep -q 'tableAction("Edit")' agis14/app/src/main/java/com/agis/app/MainActivity.kt
           grep -q 'render()' agis14/app/src/main/java/com/agis/app/MainActivity.kt
-          echo "Map and Attribute Table selection synchronization applied."
+          echo "Base map and Attribute Table selection synchronization applied."
+
+      - name: Add multi-select and Select By Attributes
+        shell: bash
+        run: |
+          set -euo pipefail
+          python add-multi-select-attributes.py
+          python -m py_compile add-multi-select-attributes.py
+          grep -q 'selectedFeatureIndices' agis14/app/src/main/java/com/agis/app/MainActivity.kt
+          grep -q 'Select By Attributes' agis14/app/src/main/java/com/agis/app/MainActivity.kt
+          grep -q 'Add to Selection' agis14/app/src/main/java/com/agis/app/MainActivity.kt
+          grep -q 'private fun selectByAttributes' agis14/app/src/main/java/com/agis/app/MainActivity.kt
+          echo "Long-press multi-select and attribute query tools applied."
 
       - name: Add KMZ document-picker and import support
         shell: bash
