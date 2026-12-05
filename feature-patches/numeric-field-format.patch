@@ -1,0 +1,39 @@
+--- a/agis14/app/src/main/cpp/gdal_jni.cpp
++++ b/agis14/app/src/main/cpp/gdal_jni.cpp
+@@ -4,6 +4,7 @@
+ #include <cpl_conv.h>
+ #include <string>
+ #include <sstream>
++#include <iomanip>
+ #include <vector>
+ #include <algorithm>
+ #include <array>
+@@ -144,8 +145,26 @@
+                 };
+                 json << quote(fieldName ? fieldName : "field_" + std::to_string(field));
+                 json << ":";
+-                if (exportFeature->IsFieldSetAndNotNull(field)) json << quote(exportFeature->GetFieldAsString(field));
+-                else json << "null";
++                if (exportFeature->IsFieldSetAndNotNull(field)) {
++                    // OGR's GetFieldAsString() can pad OFTReal values to the
++                    // field precision (for example 157 -> "157.00000000000000").
++                    // Format by the actual OGR schema type so integer fields
++                    // remain integers and real fields keep only significant decimals.
++                    const OGRFieldDefn* fieldDef = definition->GetFieldDefn(field);
++                    const OGRFieldType fieldType = fieldDef ? fieldDef->GetType() : OFTString;
++                    if (fieldType == OFTInteger) {
++                        json << quote(std::to_string(exportFeature->GetFieldAsInteger(field)));
++                    } else if (fieldType == OFTInteger64) {
++                        json << quote(std::to_string(exportFeature->GetFieldAsInteger64(field)));
++                    } else if (fieldType == OFTReal) {
++                        std::ostringstream numericValue;
++                        numericValue << std::setprecision(15) << std::defaultfloat
++                                     << exportFeature->GetFieldAsDouble(field);
++                        json << quote(numericValue.str());
++                    } else {
++                        json << quote(exportFeature->GetFieldAsString(field));
++                    }
++                } else json << "null";
+             }
+             json << "}}";
+             OGRFeature::DestroyFeature(exportFeature);
