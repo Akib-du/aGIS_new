@@ -58,6 +58,15 @@ jobs:
           python -m py_compile agis14/app/src/main/python/agis_runtime.py
           echo "GIS feature patch applied and Python syntax validated."
 
+      - name: Add KMZ document-picker and import support
+        shell: bash
+        run: |
+          set -euo pipefail
+          python feature-patches/add-kmz-support.py
+          grep -q 'lower.endsWith(".kmz")' agis14/app/src/main/java/com/agis/app/MainActivity.kt
+          grep -q 'application/vnd.google-earth.kmz' agis14/app/src/main/java/com/agis/app/MainActivity.kt
+          echo "KMZ picker and extraction/import support applied."
+
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
