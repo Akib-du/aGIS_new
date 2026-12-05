@@ -9,12 +9,19 @@ if "private val kmlToLayerCode = 32" not in source:
         raise SystemExit("Could not locate request-code declarations")
     source = source.replace(marker, marker + "    private val kmlToLayerCode = 32\n", 1)
 
-old_menu = "            7 -> saveKml(); 8 -> openData(); 9 -> reproject()"
-new_menu = "            7 -> saveKml(); 8 -> kmlToLayerTool(); 9 -> reproject()"
-if old_menu in source:
-    source = source.replace(old_menu, new_menu, 1)
-elif new_menu not in source:
-    raise SystemExit("Could not locate KML to Layer Toolbox action")
+menu_start = source.find("private fun analysisMenu()")
+menu_end = source.find("\\n    private fun createLayer", menu_start)
+if menu_start < 0 or menu_end < 0:
+    raise SystemExit("Could not locate Analysis toolbox menu block")
+menu = source[menu_start:menu_end]
+if "kmlToLayerTool()" not in menu:
+    import re
+    menu_updated, count = re.subn(r"(\\b8\\s*->\\s*)openData\\(\\)", r"\\1kmlToLayerTool()", menu, count=1)
+    if count == 0:
+        print("Analysis menu block was:")
+        print(menu)
+        raise SystemExit("Could not locate the KML to Layer menu action expression")
+    source = source[:menu_start] + menu_updated + source[menu_end:]
 
 if "private fun kmlToLayerTool()" not in source:
     marker = "    private fun openData() {"
