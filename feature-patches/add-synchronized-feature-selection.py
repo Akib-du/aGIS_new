@@ -105,3 +105,5 @@ s = s.replace(old_footer, new_footer, 1)
 
 p.write_text(s, encoding="utf-8")
 print("Synchronized map/table feature selection patch applied.")
+
+# Selection extensions are applied by add-multi-select-attributes.py in the Android build workflow.
