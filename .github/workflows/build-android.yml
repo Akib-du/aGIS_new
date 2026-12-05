@@ -58,6 +58,17 @@ jobs:
           python -m py_compile agis14/app/src/main/python/agis_runtime.py
           echo "GIS feature patch applied and Python syntax validated."
 
+      - name: Synchronize map and Attribute Table feature selection
+        shell: bash
+        run: |
+          set -euo pipefail
+          python feature-patches/add-synchronized-feature-selection.py
+          python -m py_compile feature-patches/add-synchronized-feature-selection.py
+          grep -q 'initiallySelected = selectedLayer == active && selectedFeature == rowIndex' agis14/app/src/main/java/com/agis/app/MainActivity.kt
+          grep -q 'tableAction("Edit")' agis14/app/src/main/java/com/agis/app/MainActivity.kt
+          grep -q 'render()' agis14/app/src/main/java/com/agis/app/MainActivity.kt
+          echo "Map and Attribute Table selection synchronization applied."
+
       - name: Add KMZ document-picker and import support
         shell: bash
         run: |
