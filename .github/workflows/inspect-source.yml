@@ -1,0 +1,36 @@
+name: Inspect aGIS source selection code
+on:
+  push:
+    branches: [main, master]
+    paths:
+      - ".github/workflows/inspect-source.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Inspect source archive selection and attribute table code
+        shell: python
+        run: |
+          import zipfile, pathlib, re
+          archive = zipfile.ZipFile("aGIS_Build_1.zip")
+          matches = [n for n in archive.namelist() if n.endswith("/MainActivity.kt")]
+          if not matches:
+              raise SystemExit("MainActivity.kt not found")
+          name = matches[0]
+          lines = archive.read(name).decode("utf-8").splitlines()
+          print(f"SOURCE={name} LINES={len(lines)}")
+          patterns = re.compile(r"selectedLayer|selectedFeature|draw.*Feature|draw.*Layer|features\.forEach|Attribute Table|attributeTable|tableAction|onDraw|Canvas|fun render|private fun")
+          keep = set()
+          for i, line in enumerate(lines):
+              if patterns.search(line):
+                  keep.update(range(max(0, i-8), min(len(lines), i+12)))
+          previous = -2
+          for i in sorted(keep):
+              if i != previous + 1:
+                  print(f"\\n--- LINES {i+1}-{i+1} ---")
+              print(f"{i+1}: {lines[i]}")
+              previous = i
