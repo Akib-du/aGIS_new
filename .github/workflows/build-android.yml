@@ -67,6 +67,17 @@ jobs:
           grep -q 'application/vnd.google-earth.kmz' agis14/app/src/main/java/com/agis/app/MainActivity.kt
           echo "KMZ picker and extraction/import support applied."
 
+      - name: Add KMZ support directly to KML to Layer Toolbox
+        shell: bash
+        run: |
+          set -euo pipefail
+          python feature-patches/add-kmz-to-layer-tool.py
+          python -m py_compile feature-patches/add-kmz-to-layer-tool.py
+          grep -q '8 -> kmlToLayerTool()' agis14/app/src/main/java/com/agis/app/MainActivity.kt
+          grep -q 'kmlToLayerCode -> importKmlKmzUri(uri)' agis14/app/src/main/java/com/agis/app/MainActivity.kt
+          grep -q 'private fun importKmlKmzUri(uri: Uri)' agis14/app/src/main/java/com/agis/app/MainActivity.kt
+          echo "Dedicated KML to Layer KMZ pipeline applied."
+
       - name: Fix numeric field formatting for Shapefile and FileGDB
         shell: bash
         run: |
