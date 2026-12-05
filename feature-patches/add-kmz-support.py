@@ -96,3 +96,5 @@ parser = r'''    private fun parseKml(source: String, name: String): GisLayer {
 source = source[:start] + parser + source[end:]
 path.write_text(source, encoding="utf-8")
 print("Robust KMZ/KML archive import and geometry parsing applied")
+
+# Rebuild marker: validate the current KMZ import implementation against the supplied Plot KMZ sample.
