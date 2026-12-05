@@ -10,13 +10,13 @@ if "private val kmlToLayerCode = 32" not in source:
     source = source.replace(marker, marker + "    private val kmlToLayerCode = 32\n", 1)
 
 menu_start = source.find("private fun analysisMenu()")
-menu_end = source.find("\\n    private fun createLayer", menu_start)
+menu_end = source.find("\n    private fun createLayer", menu_start)
 if menu_start < 0 or menu_end < 0:
     raise SystemExit("Could not locate Analysis toolbox menu block")
 menu = source[menu_start:menu_end]
 if "kmlToLayerTool()" not in menu:
     import re
-    menu_updated, count = re.subn(r"(\\b8\\s*->\\s*)openData\\(\\)", r"\\1kmlToLayerTool()", menu, count=1)
+    menu_updated, count = re.subn(r"(\b8\s*->\s*)openData\(\)", r"\1kmlToLayerTool()", menu, count=1)
     if count == 0:
         print("Analysis menu block was:")
         print(menu)
