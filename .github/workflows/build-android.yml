@@ -102,6 +102,18 @@ jobs:
           grep -q 'private fun importKmlKmzUri(uri: Uri)' agis14/app/src/main/java/com/agis/app/MainActivity.kt
           echo "Dedicated KML to Layer KMZ pipeline applied."
 
+      - name: Add GeoJSON to Shapefile conversion Toolbox tool
+        shell: bash
+        run: |
+          set -euo pipefail
+          python add-geojson-to-shapefile.py
+          python -m py_compile add-geojson-to-shapefile.py
+          grep -q 'GeoJSON → Shapefile (ZIP)' agis14/app/src/main/java/com/agis/app/MainActivity.kt
+          grep -q 'GeoJSON to Shapefile' agis14/app/src/main/java/com/agis/app/MainActivity.kt
+          grep -q 'geoJsonToShapefileCode -> convertGeoJsonToShapefile(uri)' agis14/app/src/main/java/com/agis/app/MainActivity.kt
+          grep -q 'PythonEngine.exportVector(' agis14/app/src/main/java/com/agis/app/MainActivity.kt
+          echo "GeoJSON-to-Shapefile picker, parser, and OGR ZIP export tool applied."
+
       - name: Fix numeric field formatting for Shapefile and FileGDB
         shell: bash
         run: |
