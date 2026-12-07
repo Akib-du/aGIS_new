@@ -58,6 +58,28 @@ jobs:
           python -m py_compile agis14/app/src/main/python/agis_runtime.py
           echo "GIS feature patch applied and Python syntax validated."
 
+      - name: Inspect editing and vector layer APIs (temporary)
+        shell: bash
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import re
+          for p in [Path("agis14/app/src/main/java/com/agis/app/MainActivity.kt"), Path("agis14/app/src/main/java/com/agis/app/PythonEngine.kt"), Path("agis14/app/src/main/python/agis_runtime.py")]:
+              if not p.exists():
+                  continue
+              lines=p.read_text(errors="replace").splitlines()
+              print("\\n===== SOURCE",p,"=====")
+              pats=re.compile(r"Start Editing|Stop Editing|Cancel Editing|Save Edits|editing|editLayer|activeLayer|selectedLayer|exportVector|update.*layer|write.*vector|ogr|geometryType|private fun .*Toolbox|Conversion Toolbox",re.I)
+              hits=[i for i,x in enumerate(lines) if pats.search(x)]
+              seen=set()
+              for i in hits:
+                  a=max(0,i-3); b=min(len(lines),i+7)
+                  if any(j in seen for j in range(a,b)): continue
+                  seen.update(range(a,b))
+                  print(f"--- {p}:{a+1}-{b} ---")
+                  for j in range(a,b): print(f"{j+1}: {lines[j]}")
+          PY
+
       - name: Synchronize map and Attribute Table feature selection
         shell: bash
         run: |
