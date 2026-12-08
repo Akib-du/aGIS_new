@@ -58,64 +58,6 @@ jobs:
           python -m py_compile agis14/app/src/main/python/agis_runtime.py
           echo "GIS feature patch applied and Python syntax validated."
 
-      - name: Inspect editing and vector layer APIs (temporary)
-        shell: bash
-        run: |
-          python - <<'PY'
-          from pathlib import Path
-          import re
-          for p in [Path("agis14/app/src/main/java/com/agis/app/MainActivity.kt"), Path("agis14/app/src/main/java/com/agis/app/PythonEngine.kt"), Path("agis14/app/src/main/python/agis_runtime.py")]:
-              if not p.exists():
-                  continue
-              lines=p.read_text(errors="replace").splitlines()
-              print("\\n===== SOURCE",p,"=====")
-              pats=re.compile(r"Start Editing|Stop Editing|Cancel Editing|Save Edits|editing|editLayer|activeLayer|selectedLayer|exportVector|update.*layer|write.*vector|ogr|geometryType|private fun .*Toolbox|Conversion Toolbox",re.I)
-              hits=[i for i,x in enumerate(lines) if pats.search(x)]
-              seen=set()
-              for i in hits:
-                  a=max(0,i-3); b=min(len(lines),i+7)
-                  if any(j in seen for j in range(a,b)): continue
-                  seen.update(range(a,b))
-                  print(f"--- {p}:{a+1}-{b} ---")
-                  for j in range(a,b): print(f"{j+1}: {lines[j]}")
-
-          # Focused source excerpts for conversion, editing, and navigation integration.
-          root = Path("agis14/app/src/main")
-          main = root / "java/com/agis/app/MainActivity.kt"
-          if main.exists():
-              data = main.read_text(errors="replace").splitlines()
-              def dump(label, first, last):
-                  print(f"\\n===== FOCUSED {label} =====")
-                  for k in range(first-1, min(last, len(data))): print(f"{k+1}: {data[k]}")
-              dump("MAIN ACTIVITY IMPORTS AND DECLARATIONS", 1, 125)
-              dump("EDIT SESSION AND WRITE BACK", 840, 980)
-              dump("CONVERSION TOOLBOX", 5528, 5605)
-              pats = re.compile(r"LocationManager|FusedLocation|LocationListener|requestLocationUpdates|lastKnownLocation|onLocationChanged|SensorManager|TYPE_ROTATION_VECTOR|TYPE_ORIENTATION|onSensorChanged|bearing|compass|navigation|GPS|My location|requestPermissions|onRequestPermissionsResult", re.I)
-              hits = [i for i,x in enumerate(data) if pats.search(x)]
-              seen=set()
-              for i in hits:
-                  a=max(0,i-5); b=min(len(data),i+12)
-                  if any(j in seen for j in range(a,b)): continue
-                  seen.update(range(a,b)); dump(f"NAVIGATION REFERENCE {a+1}-{b}", a+1, b)
-          print("\\n===== APP SOURCE FILES =====")
-          for p in sorted((root / "java/com/agis/app").glob("*.kt")):
-              lines = p.read_text(errors="replace").splitlines()
-              decl = [f"{i+1}: {x.strip()}" for i,x in enumerate(lines) if re.search(r"^(data class|class|sealed class|interface|object|enum class)", x.strip())]
-              print(p.name, " | ".join(decl[:30]))
-          # Full model/algorithm sources plus relevant UI and location methods.
-          for filename in ("GisModels.kt", "VectorAnalysis.kt", "PythonEngine.kt"):
-              p = root / "java/com/agis/app" / filename
-              if p.exists():
-                  print(f"\\n===== FULL SOURCE {filename} =====")
-                  for number, line in enumerate(p.read_text(errors="replace").splitlines(), 1):
-                      print(f"{number}: {line}")
-          if main.exists():
-              for first, last, label in [(515, 590, "EDIT RIBBON"), (785, 855, "SKETCH FINISH"), (3060, 3155, "LOCATION MANAGEMENT"), (1470, 1505, "VECTOR IMPORT METADATA"), (5580, 5650, "MAP EDIT HELPERS")]:
-                  dump(label, first, last)
-          manifest = root / "AndroidManifest.xml"
-          if manifest.exists(): print("\\n===== ANDROID MANIFEST =====\\n" + manifest.read_text(errors="replace"))
-          PY
-
       - name: Synchronize map and Attribute Table feature selection
         shell: bash
         run: |
@@ -172,6 +114,19 @@ jobs:
           grep -q 'PythonEngine.exportVector(' agis14/app/src/main/java/com/agis/app/MainActivity.kt
           echo "GeoJSON-to-Shapefile picker, parser, and OGR ZIP export tool applied."
 
+      - name: Add Cut Polygon, Polygon-Line conversion and live Navigation
+        shell: bash
+        run: |
+          set -euo pipefail
+          python feature-patches/add-cut-convert-navigation.py
+          python -m py_compile feature-patches/add-cut-convert-navigation.py
+          python -m py_compile agis14/app/src/main/python/agis_runtime.py
+          grep -q 'private fun convertEditLayerGeometry(operation: String)' agis14/app/src/main/java/com/agis/app/MainActivity.kt
+          grep -q 'private fun beginCutPolygon()' agis14/app/src/main/java/com/agis/app/MainActivity.kt
+          grep -q 'private fun toggleNavigation()' agis14/app/src/main/java/com/agis/app/MainActivity.kt
+          grep -q '__agis_geometry_aware_overwrite' agis14/app/src/main/python/agis_runtime.py
+          echo "Cut Polygon, in-place geometry conversions and GPS/compass Navigation applied."
+      
       - name: Fix numeric field formatting for Shapefile and FileGDB
         shell: bash
         run: |
