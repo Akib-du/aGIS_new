@@ -102,6 +102,16 @@ jobs:
               lines = p.read_text(errors="replace").splitlines()
               decl = [f"{i+1}: {x.strip()}" for i,x in enumerate(lines) if re.search(r"^(data class|class|sealed class|interface|object|enum class)", x.strip())]
               print(p.name, " | ".join(decl[:30]))
+          # Full model/algorithm sources plus relevant UI and location methods.
+          for filename in ("GisModels.kt", "VectorAnalysis.kt", "PythonEngine.kt"):
+              p = root / "java/com/agis/app" / filename
+              if p.exists():
+                  print(f"\\n===== FULL SOURCE {filename} =====")
+                  for number, line in enumerate(p.read_text(errors="replace").splitlines(), 1):
+                      print(f"{number}: {line}")
+          if main.exists():
+              for first, last, label in [(515, 590, "EDIT RIBBON"), (785, 855, "SKETCH FINISH"), (3060, 3155, "LOCATION MANAGEMENT"), (1470, 1505, "VECTOR IMPORT METADATA"), (5580, 5650, "MAP EDIT HELPERS")]:
+                  dump(label, first, last)
           manifest = root / "AndroidManifest.xml"
           if manifest.exists(): print("\\n===== ANDROID MANIFEST =====\\n" + manifest.read_text(errors="replace"))
           PY
