@@ -830,7 +830,6 @@ def __agis_geometry_aware_overwrite(source_path, layer_name, geojson_text):
 
 overwrite_vector_layer = __agis_geometry_aware_overwrite
 '''
-    runtime += runtime_addition
     runtime_path.write_text(runtime, encoding="utf-8")
 
 print("aGIS geometry editing and live navigation patch applied.")
