@@ -125,6 +125,8 @@ jobs:
           grep -q 'private fun beginCutPolygon()' agis14/app/src/main/java/com/agis/app/MainActivity.kt
           grep -q 'private fun toggleNavigation()' agis14/app/src/main/java/com/agis/app/MainActivity.kt
           grep -q '__agis_geometry_aware_overwrite' agis14/app/src/main/python/agis_runtime.py
+          echo "===== MainActivity Kotlin source near reported compiler error ====="
+          nl -ba agis14/app/src/main/java/com/agis/app/MainActivity.kt | sed -n '3778,3796p'
           echo "Cut Polygon, in-place geometry conversions and GPS/compass Navigation applied."
       
       - name: Fix numeric field formatting for Shapefile and FileGDB
