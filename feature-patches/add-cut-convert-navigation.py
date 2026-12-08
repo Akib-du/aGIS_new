@@ -580,7 +580,9 @@ if "private fun toggleNavigation()" not in src:
     src = src[:pos] + nav + src[pos:]
 
 # Navigation shares the existing runtime location permission callback.
-old = '            if (grantResults.any { it == PackageManager.PERMISSION_GRANTED }) currentLocation()\n'
+old = '''            if (grantResults.any { it == PackageManager.PERMISSION_GRANTED }) currentLocation()
+            else status.text = "Location permission denied • allow location to use My location placemarks"
+'''
 new = '''            if (grantResults.any { it == PackageManager.PERMISSION_GRANTED }) {
                 if (navigationStartRequested) startNavigation() else currentLocation()
             } else {
@@ -588,7 +590,8 @@ new = '''            if (grantResults.any { it == PackageManager.PERMISSION_GRAN
                 status.text = "Location permission denied • Navigation is unavailable"
             }
 '''
-if old in src: src = src.replace(old, new, 1)
+if old not in src: raise SystemExit("Could not locate original location permission callback")
+src = src.replace(old, new, 1)
 
 # Release GPS and sensor listeners when Activity is destroyed.
 if "override fun onDestroy()" not in src:
