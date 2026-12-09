@@ -7,24 +7,6 @@ main_path = root / "java/com/agis/app/MainActivity.kt"
 runtime_path = root / "python/agis_runtime.py"
 src = main_path.read_text(encoding="utf-8")
 
-# CI diagnostic: identify the exact map SDK already used by this source archive.
-if os.environ.get("AGIS_MAP_SDK_DIAGNOSTIC") == "1":
-    print("===== MAP SDK DIAGNOSTIC: MainActivity imports =====")
-    for number, line in enumerate(src.splitlines(), 1):
-        if line.startswith("import ") and any(token in line.lower() for token in ("map", "camera", "latlng", "polygon")):
-            print(f"{number}: {line}")
-    print("===== MAP SDK DIAGNOSTIC: map declarations/usages =====")
-    for number, line in enumerate(src.splitlines(), 1):
-        if any(token in line for token in ("private lateinit var map", "var map:", "val map:", "MapView(", "getMapAsync", "MapLibreMap", "MapboxMap", "GoogleMap", "cameraPosition", "addPolygon", "addPolyline")):
-            print(f"{number}: {line[:300]}")
-    for build_file in (root.parent.parent / "build.gradle.kts", root.parent.parent / "build.gradle",
-                       root.parent / "app/build.gradle.kts", root.parent / "app/build.gradle"):
-        if build_file.exists():
-            print(f"===== MAP SDK DIAGNOSTIC: {build_file} =====")
-            for number, line in enumerate(build_file.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
-                if any(token in line.lower() for token in ("map", "google", "location")):
-                    print(f"{number}: {line[:300]}")
-
 def add_import(line, anchor):
     global src
     if line not in src:
@@ -37,7 +19,6 @@ add_import("import android.hardware.SensorEvent", "import android.hardware.Senso
 add_import("import android.hardware.SensorEventListener", "import android.hardware.SensorEvent")
 add_import("import android.hardware.SensorManager", "import android.hardware.SensorEventListener")
 add_import("import android.view.Surface", "import android.view.MotionEvent")
-add_import("import android.graphics.Typeface", "import android.view.Surface")
 add_import("import org.locationtech.jts.operation.polygonize.Polygonizer", "import org.locationtech.jts.geom.Coordinate")
 add_import("import org.locationtech.jts.operation.union.UnaryUnionOp", "import org.locationtech.jts.operation.polygonize.Polygonizer")
 add_import("import java.util.UUID", "import java.util.Date")
@@ -61,7 +42,9 @@ if "private var editTargetLayerId: String? = null" not in src:
     private var navigationHeadingDegrees: Double? = null
     private var navigationLastLocation: Location? = null
     private var navigationFollowHeading = true
-    private var navigationDirectionOverlay: com.google.android.libraries.maps.model.Polygon? = null
+    private val navigationDirectionSourceId = "agis-navigation-direction-source"
+    private val navigationDirectionFillLayerId = "agis-navigation-direction-fill"
+    private val navigationDirectionLineLayerId = "agis-navigation-direction-outline"
     private val navigationSensorListener = object : SensorEventListener {
         override fun onSensorChanged(event: SensorEvent) {
             val heading = if (event.sensor.type == Sensor.TYPE_ROTATION_VECTOR) {
@@ -526,8 +509,7 @@ if "private fun toggleNavigation()" not in src:
         navigationSensorManager?.unregisterListener(navigationSensorListener)
         navigationSensorManager = null
         navigationSensor = null
-        navigationDirectionOverlay?.remove()
-        navigationDirectionOverlay = null
+        removeNavigationDirectionCone()
         if (::navigationPanel.isInitialized) navigationPanel.visibility = View.GONE
         status.text = "Navigation stopped"
     }
@@ -558,25 +540,26 @@ if "private fun toggleNavigation()" not in src:
         followNavigationCamera()
     }
 
-    // Draw a Google-Maps-style translucent blue heading cone from the live GPS fix.
+
+    // Draw a translucent blue heading cone with MapLibre GeoJSON layers.
     private fun updateNavigationDirectionCone() {
+        if (!navigationEnabled) return
         val currentMap = map ?: return
         val location = navigationLastLocation ?: return
         val heading = navigationHeadingDegrees ?: run {
-            navigationDirectionOverlay?.remove()
-            navigationDirectionOverlay = null
+            removeNavigationDirectionCone()
             return
         }
-        val radiusMeters = maxOf(35.0, (location.accuracy.toDouble() * 1.8).coerceAtMost(75.0))
-        val center = LatLng(location.latitude, location.longitude)
-        val arc = mutableListOf<LatLng>()
-        arc.add(center)
-        var bearing = heading - 34.0
-        while (bearing <= heading + 34.01) {
-            val destination = FloatArray(2)
-            Location.distanceBetween(location.latitude, location.longitude, location.latitude, location.longitude, destination)
+
+        val radiusMeters = maxOf(55.0, (location.accuracy.toDouble() * 2.2).coerceAtMost(100.0))
+        val center = org.maplibre.geojson.Point.fromLngLat(location.longitude, location.latitude)
+        val ring = mutableListOf<org.maplibre.geojson.Point>()
+        ring.add(center)
+
+        var relativeBearing = -34.0
+        while (relativeBearing <= 34.01) {
+            val bearingRadians = Math.toRadians(heading + relativeBearing)
             val angularDistance = radiusMeters / 6371000.0
-            val bearingRadians = Math.toRadians(bearing)
             val latitudeRadians = Math.toRadians(location.latitude)
             val longitudeRadians = Math.toRadians(location.longitude)
             val destinationLatitude = kotlin.math.asin(
@@ -587,20 +570,61 @@ if "private fun toggleNavigation()" not in src:
                 kotlin.math.sin(bearingRadians) * kotlin.math.sin(angularDistance) * kotlin.math.cos(latitudeRadians),
                 kotlin.math.cos(angularDistance) - kotlin.math.sin(latitudeRadians) * kotlin.math.sin(destinationLatitude)
             )
-            arc.add(LatLng(Math.toDegrees(destinationLatitude), Math.toDegrees(destinationLongitude)))
-            bearing += 4.0
+            ring.add(org.maplibre.geojson.Point.fromLngLat(
+                Math.toDegrees(destinationLongitude),
+                Math.toDegrees(destinationLatitude)
+            ))
+            relativeBearing += 4.0
         }
-        arc.add(center)
-        navigationDirectionOverlay?.remove()
-        navigationDirectionOverlay = currentMap.addPolygon(
-            com.google.android.libraries.maps.model.PolygonOptions()
-                .addAll(arc)
-                .fillColor(Color.argb(82, 25, 105, 255))
-                .strokeColor(Color.argb(165, 25, 105, 255))
-                .strokeWidth(1.5f)
-                .zIndex(20f)
-                .clickable(false)
-        )
+        ring.add(center)
+
+        val polygon = org.maplibre.geojson.Polygon.fromLngLats(listOf(ring))
+        val feature = org.maplibre.geojson.Feature.fromGeometry(polygon)
+        val collection = org.maplibre.geojson.FeatureCollection.fromFeatures(listOf(feature))
+
+        currentMap.getStyle { style ->
+            try {
+                val source = style.getSourceAs<org.maplibre.android.style.sources.GeoJsonSource>(navigationDirectionSourceId)
+                if (source == null) {
+                    style.addSource(org.maplibre.android.style.sources.GeoJsonSource(navigationDirectionSourceId, collection))
+                } else {
+                    source.setGeoJson(collection)
+                }
+
+                if (style.getLayer(navigationDirectionFillLayerId) == null) {
+                    style.addLayer(
+                        org.maplibre.android.style.layers.FillLayer(
+                            navigationDirectionFillLayerId, navigationDirectionSourceId
+                        ).withProperties(
+                            org.maplibre.android.style.layers.PropertyFactory.fillColor(Color.rgb(25, 105, 255)),
+                            org.maplibre.android.style.layers.PropertyFactory.fillOpacity(0.30f)
+                        )
+                    )
+                }
+                if (style.getLayer(navigationDirectionLineLayerId) == null) {
+                    style.addLayer(
+                        org.maplibre.android.style.layers.LineLayer(
+                            navigationDirectionLineLayerId, navigationDirectionSourceId
+                        ).withProperties(
+                            org.maplibre.android.style.layers.PropertyFactory.lineColor(Color.rgb(25, 105, 255)),
+                            org.maplibre.android.style.layers.PropertyFactory.lineOpacity(0.55f),
+                            org.maplibre.android.style.layers.PropertyFactory.lineWidth(1.5f)
+                        )
+                    )
+                }
+            } catch (e: Exception) {
+                status.text = "Navigation direction overlay unavailable • " + (e.message ?: e.javaClass.simpleName)
+            }
+        }
+    }
+
+    private fun removeNavigationDirectionCone() {
+        val currentMap = map ?: return
+        currentMap.getStyle { style ->
+            runCatching { style.removeLayer(navigationDirectionLineLayerId) }
+            runCatching { style.removeLayer(navigationDirectionFillLayerId) }
+            runCatching { style.removeSource(navigationDirectionSourceId) }
+        }
     }
 
     private fun navigationDirection(degrees: Double): String {
