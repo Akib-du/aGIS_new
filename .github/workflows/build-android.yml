@@ -116,8 +116,6 @@ jobs:
 
       - name: Add Cut Polygon, Polygon-Line conversion and live Navigation
         shell: bash
-        env:
-          AGIS_MAP_SDK_DIAGNOSTIC: "1"
         run: |
           set -euo pipefail
           python feature-patches/add-cut-convert-navigation.py
