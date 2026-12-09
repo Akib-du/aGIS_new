@@ -19,6 +19,7 @@ add_import("import android.hardware.SensorEvent", "import android.hardware.Senso
 add_import("import android.hardware.SensorEventListener", "import android.hardware.SensorEvent")
 add_import("import android.hardware.SensorManager", "import android.hardware.SensorEventListener")
 add_import("import android.view.Surface", "import android.view.MotionEvent")
+add_import("import android.graphics.Typeface", "import android.view.Surface")
 add_import("import org.locationtech.jts.operation.polygonize.Polygonizer", "import org.locationtech.jts.geom.Coordinate")
 add_import("import org.locationtech.jts.operation.union.UnaryUnionOp", "import org.locationtech.jts.operation.polygonize.Polygonizer")
 add_import("import java.util.UUID", "import java.util.Date")
