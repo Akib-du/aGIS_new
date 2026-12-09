@@ -19,6 +19,7 @@ add_import("import android.hardware.SensorEvent", "import android.hardware.Senso
 add_import("import android.hardware.SensorEventListener", "import android.hardware.SensorEvent")
 add_import("import android.hardware.SensorManager", "import android.hardware.SensorEventListener")
 add_import("import android.view.Surface", "import android.view.MotionEvent")
+add_import("import android.graphics.Typeface", "import android.view.Surface")
 add_import("import org.locationtech.jts.operation.polygonize.Polygonizer", "import org.locationtech.jts.geom.Coordinate")
 add_import("import org.locationtech.jts.operation.union.UnaryUnionOp", "import org.locationtech.jts.operation.polygonize.Polygonizer")
 add_import("import java.util.UUID", "import java.util.Date")
@@ -42,7 +43,7 @@ if "private var editTargetLayerId: String? = null" not in src:
     private var navigationHeadingDegrees: Double? = null
     private var navigationLastLocation: Location? = null
     private var navigationFollowHeading = true
-    private var navigationDirectionOverlay: com.google.android.gms.maps.model.Polygon? = null
+    private var navigationDirectionOverlay: com.google.android.libraries.maps.model.Polygon? = null
     private val navigationSensorListener = object : SensorEventListener {
         override fun onSensorChanged(event: SensorEvent) {
             val heading = if (event.sensor.type == Sensor.TYPE_ROTATION_VECTOR) {
@@ -88,7 +89,7 @@ if "navigationPanel = LinearLayout(this)" not in src:
         fun navigationLabel(size: Float, bold: Boolean = false) = TextView(this).apply {
             textSize = size
             setTextColor(Color.WHITE)
-            if (bold) setTypeface(null, android.graphics.Typeface.BOLD)
+            if (bold) setTypeface(null, Typeface.BOLD)
             setPadding(0, dp(2), 0, dp(2))
         }
         navigationPanel.addView(navigationLabel(14f, true).apply { text = "LIVE NAVIGATION" })
@@ -574,7 +575,7 @@ if "private fun toggleNavigation()" not in src:
         arc.add(center)
         navigationDirectionOverlay?.remove()
         navigationDirectionOverlay = currentMap.addPolygon(
-            com.google.android.gms.maps.model.PolygonOptions()
+            com.google.android.libraries.maps.model.PolygonOptions()
                 .addAll(arc)
                 .fillColor(Color.argb(82, 25, 105, 255))
                 .strokeColor(Color.argb(165, 25, 105, 255))
