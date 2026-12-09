@@ -702,7 +702,8 @@ for required in [
     "private fun toggleNavigation()",
     "Sensor.TYPE_ROTATION_VECTOR",
     "private fun updateNavigationDirectionCone()",
-    ".fillColor(Color.argb(82, 25, 105, 255))"
+    "PropertyFactory.fillOpacity(0.30f)",
+    "GeoJsonSource(navigationDirectionSourceId, collection)"
 ]:
     if required not in src: raise SystemExit("Feature patch check failed: " + required)
 main_path.write_text(src, encoding="utf-8")
