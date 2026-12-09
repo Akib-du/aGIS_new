@@ -42,6 +42,7 @@ if "private var editTargetLayerId: String? = null" not in src:
     private var navigationHeadingDegrees: Double? = null
     private var navigationLastLocation: Location? = null
     private var navigationFollowHeading = true
+    private var navigationDirectionOverlay: com.google.android.gms.maps.model.Polygon? = null
     private val navigationSensorListener = object : SensorEventListener {
         override fun onSensorChanged(event: SensorEvent) {
             val heading = if (event.sensor.type == Sensor.TYPE_ROTATION_VECTOR) {
@@ -63,7 +64,10 @@ if "private var editTargetLayerId: String? = null" not in src:
             } else return
             navigationHeadingDegrees = ((heading % 360.0) + 360.0) % 360.0
             updateNavigationReadout()
-            if (navigationEnabled && navigationFollowHeading) followNavigationCamera()
+            if (navigationEnabled) {
+                updateNavigationDirectionCone()
+                if (navigationFollowHeading) followNavigationCamera()
+            }
         }
         override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
     }
@@ -503,6 +507,8 @@ if "private fun toggleNavigation()" not in src:
         navigationSensorManager?.unregisterListener(navigationSensorListener)
         navigationSensorManager = null
         navigationSensor = null
+        navigationDirectionOverlay?.remove()
+        navigationDirectionOverlay = null
         if (::navigationPanel.isInitialized) navigationPanel.visibility = View.GONE
         status.text = "Navigation stopped"
     }
@@ -529,7 +535,53 @@ if "private fun toggleNavigation()" not in src:
         layers[markerIndex].features.firstOrNull()?.attributes?.set("accuracy_m", String.format(Locale.US, "%.1f", location.accuracy))
         render()
         updateNavigationReadout()
+        updateNavigationDirectionCone()
         followNavigationCamera()
+    }
+
+    // Draw a Google-Maps-style translucent blue heading cone from the live GPS fix.
+    private fun updateNavigationDirectionCone() {
+        val currentMap = map ?: return
+        val location = navigationLastLocation ?: return
+        val heading = navigationHeadingDegrees ?: run {
+            navigationDirectionOverlay?.remove()
+            navigationDirectionOverlay = null
+            return
+        }
+        val radiusMeters = maxOf(35.0, (location.accuracy.toDouble() * 1.8).coerceAtMost(75.0))
+        val center = LatLng(location.latitude, location.longitude)
+        val arc = mutableListOf<LatLng>()
+        arc.add(center)
+        var bearing = heading - 34.0
+        while (bearing <= heading + 34.01) {
+            val destination = FloatArray(2)
+            Location.distanceBetween(location.latitude, location.longitude, location.latitude, location.longitude, destination)
+            val angularDistance = radiusMeters / 6371000.0
+            val bearingRadians = Math.toRadians(bearing)
+            val latitudeRadians = Math.toRadians(location.latitude)
+            val longitudeRadians = Math.toRadians(location.longitude)
+            val destinationLatitude = kotlin.math.asin(
+                kotlin.math.sin(latitudeRadians) * kotlin.math.cos(angularDistance) +
+                    kotlin.math.cos(latitudeRadians) * kotlin.math.sin(angularDistance) * kotlin.math.cos(bearingRadians)
+            )
+            val destinationLongitude = longitudeRadians + kotlin.math.atan2(
+                kotlin.math.sin(bearingRadians) * kotlin.math.sin(angularDistance) * kotlin.math.cos(latitudeRadians),
+                kotlin.math.cos(angularDistance) - kotlin.math.sin(latitudeRadians) * kotlin.math.sin(destinationLatitude)
+            )
+            arc.add(LatLng(Math.toDegrees(destinationLatitude), Math.toDegrees(destinationLongitude)))
+            bearing += 4.0
+        }
+        arc.add(center)
+        navigationDirectionOverlay?.remove()
+        navigationDirectionOverlay = currentMap.addPolygon(
+            com.google.android.gms.maps.model.PolygonOptions()
+                .addAll(arc)
+                .fillColor(Color.argb(82, 25, 105, 255))
+                .strokeColor(Color.argb(165, 25, 105, 255))
+                .strokeWidth(1.5f)
+                .zIndex(20f)
+                .clickable(false)
+        )
     }
 
     private fun navigationDirection(degrees: Double): String {
@@ -605,7 +657,9 @@ for required in [
     "private fun convertEditLayerGeometry(operation: String)",
     "private fun beginCutPolygon()",
     "private fun toggleNavigation()",
-    "Sensor.TYPE_ROTATION_VECTOR"
+    "Sensor.TYPE_ROTATION_VECTOR",
+    "private fun updateNavigationDirectionCone()",
+    ".fillColor(Color.argb(82, 25, 105, 255))"
 ]:
     if required not in src: raise SystemExit("Feature patch check failed: " + required)
 main_path.write_text(src, encoding="utf-8")
