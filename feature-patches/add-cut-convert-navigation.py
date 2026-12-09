@@ -7,6 +7,24 @@ main_path = root / "java/com/agis/app/MainActivity.kt"
 runtime_path = root / "python/agis_runtime.py"
 src = main_path.read_text(encoding="utf-8")
 
+# CI diagnostic: identify the exact map SDK already used by this source archive.
+if os.environ.get("AGIS_MAP_SDK_DIAGNOSTIC") == "1":
+    print("===== MAP SDK DIAGNOSTIC: MainActivity imports =====")
+    for number, line in enumerate(src.splitlines(), 1):
+        if line.startswith("import ") and any(token in line.lower() for token in ("map", "camera", "latlng", "polygon")):
+            print(f"{number}: {line}")
+    print("===== MAP SDK DIAGNOSTIC: map declarations/usages =====")
+    for number, line in enumerate(src.splitlines(), 1):
+        if any(token in line for token in ("private lateinit var map", "var map:", "val map:", "MapView(", "getMapAsync", "MapLibreMap", "MapboxMap", "GoogleMap", "cameraPosition", "addPolygon", "addPolyline")):
+            print(f"{number}: {line[:300]}")
+    for build_file in (root.parent.parent / "build.gradle.kts", root.parent.parent / "build.gradle",
+                       root.parent / "app/build.gradle.kts", root.parent / "app/build.gradle"):
+        if build_file.exists():
+            print(f"===== MAP SDK DIAGNOSTIC: {build_file} =====")
+            for number, line in enumerate(build_file.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
+                if any(token in line.lower() for token in ("map", "google", "location")):
+                    print(f"{number}: {line[:300]}")
+
 def add_import(line, anchor):
     global src
     if line not in src:
