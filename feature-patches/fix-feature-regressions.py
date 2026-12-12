@@ -8,7 +8,7 @@ src = MAIN.read_text(encoding="utf-8")
 # ---------------------------------------------------------------------------
 # Feature To Polygon: node the complete line network before polygonizing it.
 # The original implementation polygonized each source feature independently.
-match = re.search(r'(?ms)^([ \\t]*)"LineToPolygon"\\s*->\\s*\\{.*?(?=^\\1else\\s*->)', src)
+match = re.search(r'(?ms)^([ \t]*)"LineToPolygon"\s*->\s*\{.*?(?=^\1else\s*->)', src)
 if not match:
     marker = src.find('"LineToPolygon"')
     excerpt = src[max(0, marker - 300):marker + 2200] if marker >= 0 else "No LineToPolygon branch found."
@@ -49,7 +49,7 @@ branch_lines = [
     i1 + '}',
     indent + '}',
 ]
-new_section = "\\n".join(branch_lines) + "\\n"
+new_section = "\n".join(branch_lines) + "\n"
 src = src[:match.start()] + new_section + src[match.end():]
 # Cut geometry repair before it reaches GeoJSON / OGR save.
 # ---------------------------------------------------------------------------
