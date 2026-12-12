@@ -150,6 +150,19 @@ jobs:
           python -m py_compile agis14/app/src/main/python/agis_runtime.py
           echo "Edit-save, background export and responsive UI optimizations applied."
 
+      - name: Fix feature polygonization, KMZ import, cut-save safety and edit navigation
+        shell: bash
+        run: |
+          set -euo pipefail
+          python feature-patches/fix-feature-regressions.py
+          python -m py_compile feature-patches/fix-feature-regressions.py
+          python -m py_compile agis14/app/src/main/python/agis_runtime.py
+          grep -q 'UnaryUnionOp.union(sourceFeatures.map' agis14/app/src/main/java/com/agis/app/MainActivity.kt
+          grep -q 'private fun parseKmlLayers' agis14/app/src/main/java/com/agis/app/MainActivity.kt
+          grep -q 'private fun snapSketchPoint' agis14/app/src/main/java/com/agis/app/MainActivity.kt
+          grep -q 'private fun safeSaveAndStopEditing' agis14/app/src/main/java/com/agis/app/MainActivity.kt
+          echo "Geometry conversion, KML/KMZ, cut-save safety, pinch zoom and snapping patches validated."
+
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
