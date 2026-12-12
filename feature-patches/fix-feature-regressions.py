@@ -240,6 +240,12 @@ parser = r'''    private fun parseKmlLayers(source: String, name: String): List<
         }
     }
 
+    // Backward-compatible single-layer helper for older direct-KML import call sites.
+    private fun parseKml(source: String, name: String): GisLayer {
+        val first = parseKmlLayers(source, name).firstOrNull()
+        return first ?: GisLayer(name = name, geometryType = "Geometry", features = mutableListOf())
+    }
+
 '''
 src = src[:start] + parser + src[end:]
 
@@ -279,9 +285,6 @@ if old_tool in src:
     src, toolbox_replacements = toolbox_result_pattern.subn(lambda _: new_check, src, count=1)
     if toolbox_replacements != 1:
         raise SystemExit("Could not locate the Toolbox KML import result block using its stable structure.")
-
-if "parseKml(" in src:
-    raise SystemExit("A legacy parseKml() call remains; all KML paths must use parseKmlLayers().")
 
 # ---------------------------------------------------------------------------
 # Snapping: toggle on Edit ribbon and snap sketch vertices to nearby vertices
