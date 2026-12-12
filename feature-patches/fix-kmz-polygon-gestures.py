@@ -45,23 +45,10 @@ if fn_start < 0 or fn_end < 0:
     raise SystemExit("Could not locate convertEditLayerGeometry() block.")
 fn = src[fn_start:fn_end]
 
-old_case = '''                "LineToPolygon" -> {
-                    require(layer.geometryType in listOf("LineString", "MultiLineString")) {
-                        "Line to Polygon requires a LineString or MultiLineString layer."
-                    }
-                    layer.features.map { feature ->
-                        val polygonizer = Polygonizer()
-                        polygonizer.add(feature.geometry)
-                        val polygons = polygonizer.polygons.filterIsInstance<org.locationtech.jts.geom.Polygon>()
-                            .filter { it.isValid && it.area > 0.0 }
-                        require(polygons.isNotEmpty()) {
-                            "Line feature " + feature.id + " does not form a closed polygon ring. Close each line and try again."
-                        }
-                        GisFeature(id = feature.id,
-                            geometry = factory.createMultiPolygon(polygons.toTypedArray()),
-                            attributes = LinkedHashMap(feature.attributes))
-                    }
-                }'''
+line_case_start = fn.find('                "LineToPolygon" -> {')
+line_case_end = fn.find('\n                }\n                else ->', line_case_start)
+if line_case_start < 0 or line_case_end < 0:
+    raise SystemExit("Could not locate the actual Edit ribbon Line To Polygon branch.")
 new_case = '''                "LineToPolygon" -> {
                     require(layer.geometryType in listOf("LineString", "MultiLineString")) {
                         "Line to Polygon requires a LineString or MultiLineString layer."
@@ -69,8 +56,8 @@ new_case = '''                "LineToPolygon" -> {
                     val sourceFeatures = layer.features.toList()
                     require(sourceFeatures.isNotEmpty()) { "The line layer contains no features." }
 
-                    // Node all line features together before polygonizing. Closed
-                    // boundaries may be assembled from multiple separate features.
+                    // Node the complete layer before polygonizing: a closed boundary
+                    // may be assembled from multiple separate line features.
                     val nodedNetwork = UnaryUnionOp.union(sourceFeatures.map { it.geometry })
                     val polygonizer = Polygonizer()
                     polygonizer.add(nodedNetwork)
@@ -80,18 +67,11 @@ new_case = '''                "LineToPolygon" -> {
                         .distinctBy { it.norm().toText() }
 
                     require(polygons.isNotEmpty()) {
-                        "No closed polygons were found in the complete line network. Check for gaps, overlaps, or unclosed boundaries."
+                        "No closed polygons were found in the complete line network. Check for gaps or unclosed boundaries."
                     }
 
-                    val spatialIndex = org.locationtech.jts.index.strtree.STRtree()
-                    sourceFeatures.forEach { feature ->
-                        spatialIndex.insert(feature.geometry.envelopeInternal, feature)
-                    }
-
-                    polygons.map { polygon ->
-                        val candidates = spatialIndex.query(polygon.boundary.envelopeInternal)
-                            .filterIsInstance<GisFeature>()
-                        val sourceFeature = candidates.maxByOrNull { candidate ->
+                    polygons.mapIndexed { index, polygon ->
+                        val sourceFeature = sourceFeatures.maxByOrNull { candidate ->
                             runCatching { candidate.geometry.intersection(polygon.boundary).length }
                                 .getOrDefault(0.0)
                         } ?: sourceFeatures.first()
@@ -102,10 +82,7 @@ new_case = '''                "LineToPolygon" -> {
                         )
                     }
                 }'''
-if old_case in fn:
-    fn = fn.replace(old_case, new_case, 1)
-elif "Node all line features together before polygonizing." not in fn:
-    raise SystemExit("Could not match the old per-feature Line To Polygon implementation.")
+fn = fn.substring(0, line_case_start) + new_case + fn.substring(line_case_end + '\n                }'.length)
 src = src[:fn_start] + fn + src[fn_end:]
 
 # 3) Re-enable map gestures whenever the map is rendered, not only once when
