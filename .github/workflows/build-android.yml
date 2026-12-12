@@ -102,12 +102,6 @@ jobs:
           grep -q 'private fun importKmlKmzUri(uri: Uri)' agis14/app/src/main/java/com/agis/app/MainActivity.kt
           echo "Dedicated KML to Layer KMZ pipeline applied."
 
-      - name: Inspect generated Toolbox menu and map rendering
-        shell: bash
-        run: |
-          set -euo pipefail
-          python feature-patches/inspect-agis-menu.py
-
       - name: Add GeoJSON to Shapefile conversion Toolbox tool
         shell: bash
         run: |
@@ -170,6 +164,17 @@ jobs:
           echo "Geometry conversion, KML/KMZ, cut-save safety, pinch zoom and snapping patches validated."
           echo "===== Generated MainActivity source around snapping geometry ====="
           nl -ba agis14/app/src/main/java/com/agis/app/MainActivity.kt | sed -n '6540,6850p'
+
+      - name: Fix separate KMZ toolbox, network polygonization and edit zoom
+        shell: bash
+        run: |
+          set -euo pipefail
+          python feature-patches/fix-kmz-polygon-gestures.py
+          python -m py_compile feature-patches/fix-kmz-polygon-gestures.py
+          grep -q '"KMZ to Layer"' agis14/app/src/main/java/com/agis/app/MainActivity.kt
+          grep -q 'UnaryUnionOp.union(sourceFeatures.map { it.geometry })' agis14/app/src/main/java/com/agis/app/MainActivity.kt
+          grep -q 'map?.uiSettings?.isScrollGesturesEnabled = true' agis14/app/src/main/java/com/agis/app/MainActivity.kt
+          echo "Separate KMZ tool, complete line-network polygonization and persistent map gestures applied."
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
