@@ -102,6 +102,12 @@ jobs:
           grep -q 'private fun importKmlKmzUri(uri: Uri)' agis14/app/src/main/java/com/agis/app/MainActivity.kt
           echo "Dedicated KML to Layer KMZ pipeline applied."
 
+      - name: Inspect generated Toolbox menu and map rendering
+        shell: bash
+        run: |
+          set -euo pipefail
+          python feature-patches/inspect-agis-menu.py
+
       - name: Add GeoJSON to Shapefile conversion Toolbox tool
         shell: bash
         run: |
