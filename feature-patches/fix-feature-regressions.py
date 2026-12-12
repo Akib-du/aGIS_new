@@ -57,10 +57,10 @@ old = '''            val pieces = candidates.flatMap { extractPolygonParts(origi
                 .filter { it.area > 1e-15 }.distinctBy { it.toText() }'''
 new = '''            val pieces = candidates.flatMap { candidate ->
                 val intersection = original.intersection(candidate)
-                val repaired = if (intersection.isValid) intersection else intersection.buffer(0)
+                val repaired = if (intersection.isValid) intersection else intersection.buffer(0.0)
                 extractPolygonParts(repaired)
             }.flatMap { piece ->
-                val repaired = if (piece.isValid) piece else piece.buffer(0)
+                val repaired = if (piece.isValid) piece else piece.buffer(0.0)
                 extractPolygonParts(repaired)
             }.filter { it.isValid && it.area > 1e-15 }.distinctBy { it.toText() }'''
 if old not in src:
