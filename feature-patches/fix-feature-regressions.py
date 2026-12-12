@@ -7,64 +7,50 @@ src = MAIN.read_text(encoding="utf-8")
 
 # ---------------------------------------------------------------------------
 # Feature To Polygon: node the complete line network before polygonizing it.
-# The previous implementation polygonized each source feature independently,
-# so boundaries distributed over thousands of line features were lost.
-# ---------------------------------------------------------------------------
-old = '''                "LineToPolygon" -> {
-                    require(layer.geometryType in listOf("LineString", "MultiLineString")) {
-                        "Line to Polygon requires a LineString or MultiLineString layer."
-                    }
-                    layer.features.map { feature ->
-                        val polygonizer = Polygonizer()
-                        polygonizer.add(feature.geometry)
-                        val polygons = polygonizer.polygons.filterIsInstance<org.locationtech.jts.geom.Polygon>()
-                            .filter { it.isValid && it.area > 0.0 }
-                        require(polygons.isNotEmpty()) {
-                            "Line feature " + feature.id + " does not form a closed polygon ring."
-                        }
-                        GisFeature(id = feature.id,
-                            geometry = factory.createMultiPolygon(polygons.toTypedArray()),
-                            attributes = LinkedHashMap(feature.attributes))
-                    }
-                }'''
-new = '''                "LineToPolygon" -> {
-                    require(layer.geometryType in listOf("LineString", "MultiLineString")) {
-                        "Line to Polygon requires a LineString or MultiLineString layer."
-                    }
-                    // A parcel boundary is commonly split across many source records.
-                    // Unary union nodes intersections and joins coincident linework
-                    // before Polygonizer sees the complete planar network.
-                    val sourceFeatures = layer.features.toList()
-                    val nodedNetwork = UnaryUnionOp.union(sourceFeatures.map { it.geometry })
-                    val polygonizer = Polygonizer()
-                    polygonizer.add(nodedNetwork)
-                    val polygons = polygonizer.polygons
-                        .filterIsInstance<org.locationtech.jts.geom.Polygon>()
-                        .filter { it.isValid && it.area > 0.0 }
-                        .distinctBy { it.toText() }
-                    require(polygons.isNotEmpty()) {
-                        "No closed areas were found. Check for gaps or disconnected boundary lines."
-                    }
-                    val spatialIndex = org.locationtech.jts.index.strtree.STRtree()
-                    sourceFeatures.forEach { spatialIndex.insert(it.geometry.envelopeInternal, it) }
-                    polygons.map { polygon ->
-                        val nearby = spatialIndex.query(polygon.boundary.envelopeInternal)
-                            .filterIsInstance<GisFeature>()
-                        val sourceFeature = nearby.firstOrNull {
-                            runCatching { it.geometry.intersects(polygon.boundary) }.getOrDefault(false)
-                        } ?: sourceFeatures.first()
-                        GisFeature(
-                            id = UUID.randomUUID().toString(),
-                            geometry = polygon,
-                            attributes = LinkedHashMap(sourceFeature.attributes)
-                        )
-                    }
-                }'''
-if old not in src:
-    raise SystemExit("Could not locate the per-feature LineToPolygon implementation.")
-src = src.replace(old, new, 1)
-
-# ---------------------------------------------------------------------------
+# The original implementation polygonized each source feature independently.
+match = re.search(r'(?ms)^([ \\t]*)"LineToPolygon"\\s*->\\s*\\{.*?(?=^\\1else\\s*->)', src)
+if not match:
+    marker = src.find('"LineToPolygon"')
+    excerpt = src[max(0, marker - 300):marker + 2200] if marker >= 0 else "No LineToPolygon branch found."
+    raise SystemExit("Could not locate LineToPolygon branch:\\n" + excerpt)
+indent = match.group(1)
+i1 = indent + "    "
+i2 = i1 + "    "
+i3 = i2 + "    "
+branch_lines = [
+    indent + '"LineToPolygon" -> {',
+    i1 + 'require(layer.geometryType in listOf("LineString", "MultiLineString")) {',
+    i2 + '"Line to Polygon requires a LineString or MultiLineString layer."',
+    i1 + '}',
+    i1 + '// Node and polygonize the entire source network, not each feature separately.',
+    i1 + 'val sourceFeatures = layer.features.toList()',
+    i1 + 'val nodedNetwork = UnaryUnionOp.union(sourceFeatures.map { it.geometry })',
+    i1 + 'val polygonizer = Polygonizer()',
+    i1 + 'polygonizer.add(nodedNetwork)',
+    i1 + 'val polygons = polygonizer.polygons',
+    i2 + '.filterIsInstance<org.locationtech.jts.geom.Polygon>()',
+    i2 + '.filter { it.isValid && it.area > 0.0 }',
+    i2 + '.distinctBy { it.toText() }',
+    i1 + 'require(polygons.isNotEmpty()) {',
+    i2 + '"No closed areas were found. Check for gaps or disconnected boundary lines."',
+    i1 + '}',
+    i1 + 'val spatialIndex = org.locationtech.jts.index.strtree.STRtree()',
+    i1 + 'sourceFeatures.forEach { spatialIndex.insert(it.geometry.envelopeInternal, it) }',
+    i1 + 'polygons.map { polygon ->',
+    i2 + 'val nearby = spatialIndex.query(polygon.boundary.envelopeInternal).filterIsInstance<GisFeature>()',
+    i2 + 'val sourceFeature = nearby.firstOrNull {',
+    i3 + 'runCatching { it.geometry.intersects(polygon.boundary) }.getOrDefault(false)',
+    i2 + '} ?: sourceFeatures.first()',
+    i2 + 'GisFeature(',
+    i3 + 'id = UUID.randomUUID().toString(),',
+    i3 + 'geometry = factory.createMultiPolygon(arrayOf(polygon)),',
+    i3 + 'attributes = LinkedHashMap(sourceFeature.attributes)',
+    i2 + ')',
+    i1 + '}',
+    indent + '}',
+]
+new_section = "\\n".join(branch_lines) + "\\n"
+src = src[:match.start()] + new_section + src[match.end():]
 # Cut geometry repair before it reaches GeoJSON / OGR save.
 # ---------------------------------------------------------------------------
 old = '''            val pieces = candidates.flatMap { extractPolygonParts(original.intersection(it)) }
