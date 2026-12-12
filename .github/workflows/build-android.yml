@@ -162,6 +162,8 @@ jobs:
           grep -q 'private fun snapSketchPoint' agis14/app/src/main/java/com/agis/app/MainActivity.kt
           grep -q 'private fun safeSaveAndStopEditing' agis14/app/src/main/java/com/agis/app/MainActivity.kt
           echo "Geometry conversion, KML/KMZ, cut-save safety, pinch zoom and snapping patches validated."
+          echo "===== Generated MainActivity source around snapping geometry ====="
+          nl -ba agis14/app/src/main/java/com/agis/app/MainActivity.kt | sed -n '6540,6850p'
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4

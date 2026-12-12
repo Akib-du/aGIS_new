@@ -86,9 +86,7 @@ parser = r'''    private fun parseKmlLayers(source: String, name: String): List<
             runCatching { setFeature("http://apache.org/xml/features/disallow-doctype-decl", true) }
             runCatching { setFeature("http://xml.org/sax/features/external-general-entities", false) }
             runCatching { setFeature("http://xml.org/sax/features/external-parameter-entities", false) }
-            runCatching { setAttribute(javax.xml.XMLConstants.ACCESS_EXTERNAL_DTD, "") }
-            runCatching { setAttribute(javax.xml.XMLConstants.ACCESS_EXTERNAL_SCHEMA, "") }
-        }
+                    }
         val document = documentFactory.newDocumentBuilder().parse(
             org.xml.sax.InputSource(java.io.StringReader(source))
         )
@@ -189,7 +187,7 @@ parser = r'''    private fun parseKmlLayers(source: String, name: String): List<
             val geometries = geometryNodes.flatMap { parseGeometry(it) }
             if (geometries.isEmpty()) continue
 
-            val attributes = linkedMapOf<String, Any?>()
+            val attributes = linkedMapOf<String, String>()
             val nameNode = descendants(placemark).firstOrNull { local(it) == "name" }
             val descriptionNode = descendants(placemark).firstOrNull { local(it) == "description" }
             nameNode?.textContent?.trim()?.takeIf { it.isNotEmpty() }?.let { attributes["Name"] = it }
@@ -234,7 +232,7 @@ parser = r'''    private fun parseKmlLayers(source: String, name: String): List<
                 GisLayer(
                     name = layerName,
                     geometryType = features.first().geometry.geometryType,
-                    features = features
+                    features = features.toMutableList()
                 )
             }
         }
@@ -362,7 +360,7 @@ snap_methods = r'''    private fun toggleEditSnapping() {
 
     private fun snapSketchPoint(point: LatLng): LatLng {
         if (!editSnappingEnabled || !editSessionActive || layers.isEmpty()) return point
-        val zoom = runCatching { currentMap.cameraPosition.zoom.toDouble() }.getOrDefault(16.0)
+        val zoom = map?.cameraPosition?.zoom?.toDouble() ?: 16.0
         val cosine = kotlin.math.cos(Math.toRadians(point.latitude)).coerceAtLeast(0.01)
         val metersPerPixel = 156543.03392 * cosine / Math.pow(2.0, zoom)
         val toleranceMeters = editSnapTolerancePixels * metersPerPixel
@@ -419,7 +417,7 @@ if "private fun snapSketchPoint(point: LatLng)" not in src:
 old = "                editSessionActive = true\n                editTargetLayerId = layer.id"
 if old not in src:
     old = "                editTargetLayerId = layer.id\n                editSessionSnapshot = projectSnapshot()\n                editSessionActive = true"
-    new = "                editTargetLayerId = layer.id\n                editSessionSnapshot = projectSnapshot()\n                editSessionActive = true\n                runCatching { currentMap.uiSettings.isZoomGesturesEnabled = true }\n                runCatching { currentMap.uiSettings.isRotateGesturesEnabled = true }"
+    new = "                editTargetLayerId = layer.id\n                editSessionSnapshot = projectSnapshot()\n                editSessionActive = true\n                runCatching { map?.uiSettings?.isZoomGesturesEnabled = true }\n                runCatching { map?.uiSettings?.isRotateGesturesEnabled = true }"
     if old not in src:
         raise SystemExit("Could not locate edit session start for pinch zoom.")
     src = src.replace(old, new, 1)
