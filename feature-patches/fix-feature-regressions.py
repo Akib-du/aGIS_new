@@ -265,13 +265,9 @@ old_tool = "val layer = parseKml(kmlFile.readText(Charsets.UTF_8), layerName)"
 if old_tool in src:
     src = src.replace(old_tool,
         "val importedLayers = parseKmlLayers(kmlFile.readText(Charsets.UTF_8), layerName)", 1)
-    old_check = '''                if (layer.features.isEmpty()) {
-                    throw IllegalArgumentException("KML was opened, but no supported Point, LineString or Polygon features were found.")
-                }
-                runOnUiThread {
-                    addImportedVector(layer)
-                    status.text = "KML to Layer completed • " + layer.features.size + " features imported from " + display
-                }'''
+    toolbox_result_pattern = re.compile(
+        r'(?ms)^                if \(layer\\.features\\.isEmpty\\(\\)\\) \\{.*?^                \\}',
+    )
     new_check = '''                if (importedLayers.isEmpty()) {
                     throw IllegalArgumentException("KML was opened, but no supported Point, LineString or Polygon features were found.")
                 }
@@ -280,9 +276,9 @@ if old_tool in src:
                     importedLayers.forEach { addImportedVector(it) }
                     status.text = "KML to Layer completed • " + importedCount + " features imported from " + display
                 }'''
-    if old_check not in src:
-        raise SystemExit("Could not locate the Toolbox KML import result block.")
-    src = src.replace(old_check, new_check, 1)
+    src, toolbox_replacements = toolbox_result_pattern.subn(lambda _: new_check, src, count=1)
+    if toolbox_replacements != 1:
+        raise SystemExit("Could not locate the Toolbox KML import result block using its stable structure.")
 
 if "parseKml(" in src:
     raise SystemExit("A legacy parseKml() call remains; all KML paths must use parseKmlLayers().")
