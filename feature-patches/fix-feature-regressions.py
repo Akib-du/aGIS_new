@@ -266,7 +266,7 @@ if old_tool in src:
     src = src.replace(old_tool,
         "val importedLayers = parseKmlLayers(kmlFile.readText(Charsets.UTF_8), layerName)", 1)
     toolbox_result_pattern = re.compile(
-        r'(?ms)^                if \(layer\\.features\\.isEmpty\\(\\)\\) \\{.*?^                \\}',
+        r'(?ms)^                if \(layer\.features\.isEmpty\(\)\) \{.*?^                runOnUiThread \{.*?^                \}',
     )
     new_check = '''                if (importedLayers.isEmpty()) {
                     throw IllegalArgumentException("KML was opened, but no supported Point, LineString or Polygon features were found.")
