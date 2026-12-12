@@ -82,7 +82,7 @@ new_case = '''                "LineToPolygon" -> {
                         )
                     }
                 }'''
-fn = fn.substring(0, line_case_start) + new_case + fn.substring(line_case_end + '\n                }'.length)
+fn = fn[:line_case_start] + new_case + fn[line_case_end + len('\n                }'):]
 src = src[:fn_start] + fn + src[fn_end:]
 
 # 3) Re-enable map gestures whenever the map is rendered, not only once when
@@ -101,7 +101,7 @@ elif "map?.uiSettings?.isScrollGesturesEnabled = true" not in src:
 assert '"KMZ to Layer"' in src
 assert '9 -> kmzToLayerTool(); 10 -> reproject()' in src
 assert "private fun kmzToLayerTool()" in src
-assert "Node all line features together before polygonizing." in src
+assert "Node the complete layer" in src
 assert "UnaryUnionOp.union(sourceFeatures.map { it.geometry })" in src
 assert "map?.uiSettings?.isZoomGesturesEnabled = true" in src
 assert "map?.uiSettings?.isScrollGesturesEnabled = true" in src
