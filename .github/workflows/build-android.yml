@@ -49,6 +49,12 @@ jobs:
           test -f agis14/app/build.gradle.kts
           echo "Building uploaded archive source: $(basename "$SOURCE_ROOT")"
 
+      - name: Inspect AOI imagery workflow before optimization
+        shell: bash
+        run: |
+          set -euo pipefail
+          python feature-patches/inspect-aoi-source.py
+
       - name: Apply GIS classification, multi-add and KML improvements
         shell: bash
         run: |
