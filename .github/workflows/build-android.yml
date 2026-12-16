@@ -55,6 +55,12 @@ jobs:
           set -euo pipefail
           python feature-patches/inspect-aoi-source.py
 
+      - name: Inspect AOI raster clipping implementation
+        shell: bash
+        run: |
+          set -euo pipefail
+          python feature-patches/inspect-aoi-raster-implementation.py
+
       - name: Apply GIS classification, multi-add and KML improvements
         shell: bash
         run: |
