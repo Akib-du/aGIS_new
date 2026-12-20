@@ -73,7 +73,7 @@ method = r'''    private fun saveGeoJson() {
 main = main[:st] + method + main[en:]
 import re
 main, callback_count = re.subn(
-    r"saveCode -> \\{.*?status\\.text = \"GeoJSON exported\"\\s*\\}",
+    r"saveCode -> \{.*?status\.text = \"GeoJSON exported\"\s*\}",
     new,
     main,
     count=1,
