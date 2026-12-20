@@ -15,7 +15,7 @@ else:
 
     # Match the complete RGB (0) branch independent of the source indentation.
     pattern = re.compile(
-        r"(?m)^(?P<indent>[ \\t]*)0 -> \\{\\n.*?(?=^(?P=indent)1 -> \\{)"
+        r"(?ms)^(?P<indent>[ \\t]*)0 -> \\{.*?(?=^(?P=indent)1 -> \\{)"
     )
     match = pattern.search(source, when_start)
     if not match:
