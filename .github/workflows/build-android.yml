@@ -384,7 +384,7 @@ jobs:
 
           # All raster renderers (RGB, pseudocolor, grayscale and classified) need a Contents legend.
           refresh_start = main.find("    private fun refresh() {")
-          refresh_end = main.find("\\n    private fun ", refresh_start + 1)
+          refresh_end = main.find("\n    private fun ", refresh_start + 1)
           if refresh_start < 0 or refresh_end < 0:
               raise SystemExit("Contents refresh method not found")
           refresh_block = main[refresh_start:refresh_end]
@@ -392,9 +392,9 @@ jobs:
           gate_end = refresh_block.find("            } else {", gate_start)
           if gate_start < 0 or gate_end < 0:
               raise SystemExit("Contents raster legend branch not found in refresh()")
-          line_start = refresh_block.rfind("\\n", 0, gate_start) + 1
+          line_start = refresh_block.rfind("\n", 0, gate_start) + 1
           indent = refresh_block[line_start:gate_start]
-          replacement = ("if (raster != null) contents.addView(rasterLegendView(raster),\\n" +
+          replacement = ("if (raster != null) contents.addView(rasterLegendView(raster),\n" +
               indent + "    LinearLayout.LayoutParams(-1, -2).apply { setMargins(dp(34), 0, dp(4), dp(7)) })")
           refresh_block = refresh_block[:gate_start] + replacement + refresh_block[gate_end:]
           main = main[:refresh_start] + refresh_block + main[refresh_end:]
