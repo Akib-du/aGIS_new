@@ -71,6 +71,16 @@ method = r'''    private fun saveGeoJson() {
         }.start()
     }'''
 main = main[:st] + method + main[en:]
+new = r'''saveCode -> {
+                          val exportFile = pendingGeoJsonExportFile
+                              ?: throw IllegalStateException("Prepared GeoJSON export file is missing")
+                          contentResolver.openOutputStream(uri)!!.use { output ->
+                              exportFile.inputStream().use { input -> input.copyTo(output, 64 * 1024) }
+                          }
+                          exportFile.delete()
+                          pendingGeoJsonExportFile = null
+                          status.text = "GeoJSON exported"
+                      }'''
 import re
 main, callback_count = re.subn(
     r"saveCode -> \{.*?status\.text = \"GeoJSON exported\"\s*\}",
