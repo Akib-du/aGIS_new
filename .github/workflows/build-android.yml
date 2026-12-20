@@ -200,48 +200,305 @@ jobs:
           grep -q 'map?.uiSettings?.isScrollGesturesEnabled = true' agis14/app/src/main/java/com/agis/app/MainActivity.kt
           echo "Separate KMZ tool, complete line-network polygonization and persistent map gestures applied."
 
-      - name: Inspect exact Contents, symbology and export methods after feature patches
+      - name: Fix raster legends, vector opacity and selected feature export
         shell: bash
         run: |
           set -euo pipefail
           python - <<'PY'
           from pathlib import Path
-          import re
+
           root = Path("agis14/app/src/main/java/com/agis/app")
-          main = root / "MainActivity.kt"
-          lines = main.read_text(encoding="utf-8").splitlines()
-          targets = re.compile(r"fun\s+(?:saveGeoJson|exportVector|exportVectorAs|showRasterSymbology|importRaster|rasterLegendView|refresh|layerMenu|saveKml)\b")
-          print("===== TARGET MAINACTIVITY METHODS =====")
-          for start, line in enumerate(lines):
-              if not targets.search(line):
-                  continue
-              brace = 0
-              opened = False
-              end = start
-              for j in range(start, min(len(lines), start+600)):
-                  brace += lines[j].count("{") - lines[j].count("}")
-                  if "{" in lines[j]:
-                      opened = True
-                  if opened and brace == 0:
-                      end = j
-                      break
-              print(f"--- {start+1}-{end+1} ---")
-              for n in range(start, end+1):
-                  print(f"{n+1}: {lines[n]}")
-          print("===== SELECTED EXPORT REFERENCES =====")
-          for p in root.rglob("*.kt"):
-              tx = p.read_text(encoding="utf-8", errors="replace").splitlines()
-              hits = [i for i,line in enumerate(tx) if re.search(r"saveGeoJson|exportVectorAs|GeoJson\.encode\(layer\)|selectedFeatureIndices", line)]
-              if hits:
-                  print(f"### {p}")
-                  for i in hits[:60]:
-                      print(f"{i+1}: {tx[i]}")
-          print("===== OPACITY DEFAULTS =====")
-          for p in root.rglob("*.kt"):
-              tx = p.read_text(encoding="utf-8", errors="replace").splitlines()
-              for i,line in enumerate(tx):
-                  if re.search(r"opacity:Float=|opacity = 0\.32|optDouble\(\"opacity\", 0\.32|fillOpacity:s\.opacity",line):
-                      print(f"{p}:{i+1}: {line}")
+          main_path = root / "MainActivity.kt"
+          models_path = root / "GisModels.kt"
+          project_path = root / "GisProject.kt"
+          webmap_path = root / "WebMapExporter.kt"
+
+          main = main_path.read_text(encoding="utf-8")
+          models = models_path.read_text(encoding="utf-8")
+          project = project_path.read_text(encoding="utf-8")
+          webmap = webmap_path.read_text(encoding="utf-8")
+
+          def replace_once(source, old, new, label):
+              count = source.count(old)
+              if count != 1:
+                  raise SystemExit(f"{label}: expected one source match, found {count}")
+              return source.replace(old, new, 1)
+
+          def replace_method(source, signature, replacement, label):
+              start = source.find(signature)
+              if start < 0:
+                  raise SystemExit(f"{label}: method signature not found")
+              end = source.find("\n    private fun ", start + len(signature))
+              if end < 0:
+                  raise SystemExit(f"{label}: next method boundary not found")
+              return source[:start] + replacement.rstrip() + "\n" + source[end:]
+
+          # 1-2) Always show a renderer-aware raster legend in Contents.
+          legend_method = r'''    private fun rasterLegendView(raster: GisRasterLayer): View {
+          val panel = LinearLayout(this).apply {
+              orientation = LinearLayout.VERTICAL
+              setPadding(0, dp(3), 0, dp(5))
+          }
+          fun heading(text: String) {
+              panel.addView(TextView(this).apply {
+                  this.text = text
+                  textSize = 9.5f
+                  setTypeface(null, android.graphics.Typeface.BOLD)
+                  setTextColor(uiMuted)
+                  setPadding(0, dp(2), 0, dp(3))
+              })
+          }
+          fun rampColors(): List<Int> {
+              val hex = when (raster.colorRamp) {
+                  1 -> listOf("#440154", "#3B528B", "#21918C", "#5EC962", "#FDE725")
+                  2 -> listOf("#2850A0", "#1E96BE", "#469650", "#BEAA5A", "#F5F5EB")
+                  3 -> listOf("#9E0142", "#D53E4F", "#F46D43", "#ABDDA4", "#3288BD")
+                  4 -> listOf("#0D0887", "#7E03A8", "#CC4778", "#F89540", "#F0F921")
+                  5 -> listOf("#000080", "#00FFFF", "#00FF00", "#FFFF00", "#800000")
+                  6 -> raster.customColorRamp
+                  else -> listOf("#000000", "#FFFFFF")
+              }
+              val parsed = hex.mapNotNull { runCatching { Color.parseColor(it) }.getOrNull() }
+                  .ifEmpty { listOf(Color.BLACK, Color.WHITE) }
+              return if (raster.reverseRamp) parsed.reversed() else parsed
+          }
+          fun addGradient(colors: List<Int>, label: String, showRange: Boolean) {
+              val row = LinearLayout(this).apply {
+                  orientation = LinearLayout.HORIZONTAL
+                  gravity = Gravity.CENTER_VERTICAL
+              }
+              val bar = View(this).apply {
+                  background = android.graphics.drawable.GradientDrawable(
+                      android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT,
+                      colors.toIntArray()
+                  ).apply {
+                      cornerRadius = dp(2).toFloat()
+                      setStroke(dp(1), 0xff9aa5ad.toInt())
+                  }
+              }
+              if (label.isNotBlank()) {
+                  row.addView(TextView(this).apply {
+                      text = label
+                      textSize = 9f
+                      setTextColor(uiText)
+                  }, LinearLayout.LayoutParams(dp(72), dp(18)))
+              }
+              row.addView(bar, LinearLayout.LayoutParams(0, dp(14), 1f))
+              panel.addView(row)
+              if (showRange) {
+                  val range = LinearLayout(this).apply {
+                      orientation = LinearLayout.HORIZONTAL
+                      gravity = Gravity.CENTER_VERTICAL
+                  }
+                  range.addView(TextView(this).apply {
+                      text = if (raster.rasterMin.isFinite()) String.format(Locale.US, "%.5f", raster.rasterMin) else "Min: —"
+                      textSize = 8.5f
+                      setTextColor(uiMuted)
+                  }, LinearLayout.LayoutParams(0, -2, 1f))
+                  range.addView(TextView(this).apply {
+                      text = if (raster.rasterMax.isFinite()) String.format(Locale.US, "%.5f", raster.rasterMax) else "Max: —"
+                      textSize = 8.5f
+                      gravity = Gravity.END
+                      setTextColor(uiMuted)
+                  }, LinearLayout.LayoutParams(0, -2, 1f))
+                  panel.addView(range)
+              }
+          }
+
+          when (raster.renderer) {
+              0 -> {
+                  heading("Multiband RGB")
+                  val channels = listOf(
+                      Triple("R • Band " + raster.redBand, Color.BLACK, Color.RED),
+                      Triple("G • Band " + raster.greenBand, Color.BLACK, Color.GREEN),
+                      Triple("B • Band " + raster.blueBand, Color.BLACK, Color.BLUE)
+                  )
+                  channels.forEach { channel ->
+                      val row = LinearLayout(this).apply {
+                          orientation = LinearLayout.HORIZONTAL
+                          gravity = Gravity.CENTER_VERTICAL
+                      }
+                      row.addView(TextView(this).apply {
+                          text = channel.first
+                          textSize = 8.5f
+                          setTextColor(uiText)
+                      }, LinearLayout.LayoutParams(dp(72), dp(17)))
+                      row.addView(View(this).apply {
+                          background = android.graphics.drawable.GradientDrawable(
+                              android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT,
+                              intArrayOf(channel.second, channel.third)
+                          ).apply { cornerRadius = dp(2).toFloat() }
+                      }, LinearLayout.LayoutParams(0, dp(11), 1f))
+                      panel.addView(row)
+                  }
+              }
+              1 -> {
+                  heading("Singleband pseudocolor • Band " + raster.band)
+                  addGradient(rampColors(), "", true)
+              }
+              2 -> {
+                  heading("Singleband grayscale • Band " + raster.band)
+                  addGradient(listOf(Color.BLACK, Color.WHITE), "", true)
+              }
+              else -> {
+                  heading("Classified raster • Band " + raster.band)
+                  val colors = rampColors()
+                  val count = raster.classCount.coerceIn(2, 12)
+                  val min = raster.rasterMin
+                  val max = raster.rasterMax
+                  repeat(count) { i ->
+                      val colorIndex = (i.toFloat() / (count - 1).coerceAtLeast(1) *
+                          (colors.size - 1)).toInt().coerceIn(colors.indices)
+                      val lo = if (min.isFinite() && max.isFinite() && max > min)
+                          min + (max - min) * i / count else Double.NaN
+                      val hi = if (min.isFinite() && max.isFinite() && max > min)
+                          if (i == count - 1) max else min + (max - min) * (i + 1) / count
+                          else Double.NaN
+                      val label = raster.classLabels.getOrNull(i)?.takeIf { it.isNotBlank() }
+                          ?: "Class " + (i + 1)
+                      val row = LinearLayout(this).apply {
+                          orientation = LinearLayout.HORIZONTAL
+                          gravity = Gravity.CENTER_VERTICAL
+                          setPadding(0, dp(1), 0, dp(1))
+                      }
+                      row.addView(View(this).apply {
+                          setBackgroundColor(colors[colorIndex])
+                      }, LinearLayout.LayoutParams(dp(16), dp(13)))
+                      row.addView(TextView(this).apply {
+                          text = if (lo.isFinite() && hi.isFinite())
+                              label + " • " + String.format(Locale.US, "%.4f – %.4f", lo, hi)
+                          else label
+                          textSize = 8.5f
+                          setTextColor(uiText)
+                          setPadding(dp(6), 0, 0, 0)
+                          setOnClickListener { editRasterClassLabel(raster, i) }
+                      }, LinearLayout.LayoutParams(0, -2, 1f))
+                      panel.addView(row)
+                  }
+              }
+          }
+          return panel
+      }'''
+          main = replace_method(main, "    private fun rasterLegendView(raster: GisRasterLayer): View {",
+                                legend_method, "Raster legend renderer")
+
+          # All raster renderers (RGB, pseudocolor, grayscale and classified) need a Contents legend.
+          old_legend_gate = '''                if (raster != null && raster.renderer == 3) contents.addView(rasterLegendView(raster),
+                    LinearLayout.LayoutParams(-1, -2).apply { setMargins(dp(34), 0, dp(4), dp(7)) })
+                else if (raster != null && raster.renderer == 1) contents.addView(rasterLegendView(raster),
+                    LinearLayout.LayoutParams(-1, dp(66)).apply { setMargins(dp(34), 0, dp(4), dp(5)) })'''
+          new_legend_gate = '''                if (raster != null) contents.addView(rasterLegendView(raster),
+                    LinearLayout.LayoutParams(-1, -2).apply { setMargins(dp(34), 0, dp(4), dp(7)) })'''
+          main = replace_once(main, old_legend_gate, new_legend_gate, "Contents raster legend gate")
+
+          # Apply updates raster renderer state and rebuilds Contents immediately.
+          sym_start = main.find("    private fun showRasterSymbology(raster: GisRasterLayer) {")
+          sym_end = main.find("\n    private fun ", sym_start + 1)
+          if sym_start < 0 or sym_end < 0:
+              raise SystemExit("Raster symbology method not found")
+          sym_block = main[sym_start:sym_end]
+          sym_block = replace_once(sym_block, "                            render()\n                            refresh()",
+                                   "                            render()\n                            refresh()\n                            contents.invalidate()\n                            contents.requestLayout()",
+                                   "Raster symbology immediate Contents update")
+          main = main[:sym_start] + sym_block + main[sym_end:]
+
+          # 3) New vector styles and reset/import fallbacks are fully opaque by default.
+          models = replace_once(models, 'var outlineColor:String="#233746", var opacity:Float=0.32f',
+                                'var outlineColor:String="#233746", var opacity:Float=1.0f',
+                                "Vector style default opacity")
+          project = replace_once(project, 'style.optDouble("opacity", 0.32)',
+                                  'style.optDouble("opacity", 1.0)',
+                                  "Project opacity fallback")
+          main = replace_once(main, 'sym.outlineColor = "#233746"; sym.opacity = 0.32f;',
+                              'sym.outlineColor = "#233746"; sym.opacity = 1.0f;',
+                              "Vector symbology reset opacity")
+          webmap = replace_once(webmap, 'fillOpacity:s.opacity === undefined ? 0.32 : s.opacity',
+                                'fillOpacity:s.opacity === undefined ? 1.0 : s.opacity',
+                                "Web map opacity fallback")
+
+          # 4) Central export snapshot: use selected features if the active layer has a selection.
+          helper = '''    private fun layerForCurrentSelection(layer: GisLayer): GisLayer {
+          val layerIndex = layers.indexOfFirst { it.id == layer.id }
+          if (layerIndex < 0 || layerIndex != active || selectedLayer != layerIndex) return layer
+          val indices = selectedFeatureIndices.filter { it in layer.features.indices }.distinct().sorted()
+              .ifEmpty {
+                  if (selectedFeature in layer.features.indices) listOf(selectedFeature) else emptyList()
+              }
+          if (indices.isEmpty()) return layer
+          val selected = indices.map { featureIndex ->
+              val feature = layer.features[featureIndex]
+              feature.copy(geometry = feature.geometry.copy())
+          }.toMutableList()
+          return layer.copy(features = selected)
+      }
+
+      '''
+          main = replace_once(main, "    private fun saveGeoJson() {",
+                              helper + "    private fun saveGeoJson() {",
+                              "Selected feature export helper insertion")
+
+          new_save_geo = '''    private fun saveGeoJson() {
+          if (layers.isEmpty()) { message("No vector layer to export"); return }
+          val exportLayer = layerForCurrentSelection(layers[active])
+          pendingGeoJsonExport = GeoJson.encode(exportLayer)
+          startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+              addCategory(Intent.CATEGORY_OPENABLE); type = "application/geo+json"; putExtra(Intent.EXTRA_TITLE, exportLayer.name + ".geojson")
+          }, saveCode)
+      }'''
+          main = replace_method(main, "    private fun saveGeoJson() {",
+                                new_save_geo, "GeoJSON selected export snapshot")
+
+          main = replace_once(main, "    private val saveCode = 21",
+                              "    private var pendingGeoJsonExport: String? = null\n    private val saveCode = 21",
+                              "Pending GeoJSON export state")
+
+          old_callback = 'saveCode -> { contentResolver.openOutputStream(uri)!!.use { it.write(GeoJson.encode(layers[active]).toByteArray()) }; status.text = "GeoJSON exported" }'
+          new_callback = '''saveCode -> {
+                          val geoJson = pendingGeoJsonExport ?: GeoJson.encode(layerForCurrentSelection(layers[active]))
+                          contentResolver.openOutputStream(uri)!!.use { it.write(geoJson.toByteArray(Charsets.UTF_8)) }
+                          pendingGeoJsonExport = null
+                          status.text = "GeoJSON exported"
+                      }'''
+          main = replace_once(main, old_callback, new_callback, "GeoJSON document save callback")
+
+          export_as_start = main.find("    private fun exportVectorAs(format: String) {")
+          export_as_end = main.find("\n    private fun ", export_as_start + 1)
+          if export_as_start < 0 or export_as_end < 0:
+              raise SystemExit("Layer context export method not found")
+          export_as_block = main[export_as_start:export_as_end]
+          export_as_block = replace_once(export_as_block, "        val layer = layers[active]",
+                                         "        val layer = layerForCurrentSelection(layers[active])",
+                                         "Context export selection snapshot")
+          main = main[:export_as_start] + export_as_block + main[export_as_end:]
+
+          export_start = main.find("    private fun exportVector(format: String) {")
+          export_end = main.find("\n    private fun ", export_start + 1)
+          if export_start < 0 or export_end < 0:
+              raise SystemExit("Toolbox vector export method not found")
+          export_block = main[export_start:export_end]
+          export_block = replace_once(export_block, "        val layer = layers[active]",
+                                       "        val layer = layerForCurrentSelection(layers[active])",
+                                       "Toolbox export selection snapshot")
+          main = main[:export_start] + export_block + main[export_end:]
+
+          main = replace_once(main, "        exportVectorKml(layers[active])",
+                              "        exportVectorKml(layerForCurrentSelection(layers[active]))",
+                              "KML selected feature export")
+
+          main_path.write_text(main, encoding="utf-8")
+          models_path.write_text(models, encoding="utf-8")
+          project_path.write_text(project, encoding="utf-8")
+          webmap_path.write_text(webmap, encoding="utf-8")
+
+          final_main = main_path.read_text(encoding="utf-8")
+          assert 'if (raster != null) contents.addView(rasterLegendView(raster)' in final_main
+          assert 'private fun layerForCurrentSelection(layer: GisLayer)' in final_main
+          assert 'pendingGeoJsonExport' in final_main
+          assert 'sym.opacity = 1.0f' in final_main
+          assert 'var opacity:Float=1.0f' in models_path.read_text(encoding="utf-8")
+          assert 'style.optDouble("opacity", 1.0)' in project_path.read_text(encoding="utf-8")
+          assert 'fillOpacity:s.opacity === undefined ? 1.0 : s.opacity' in webmap_path.read_text(encoding="utf-8")
+          print("Applied: all-renderer raster legend, live legend refresh, 100% vector opacity, selected-only vector exports.")
           PY
 
       - name: Set up JDK 17
