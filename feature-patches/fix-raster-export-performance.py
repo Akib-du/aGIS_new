@@ -71,23 +71,17 @@ method = r'''    private fun saveGeoJson() {
         }.start()
     }'''
 main = main[:st] + method + main[en:]
-old = r'''saveCode -> {
-                          val geoJson = pendingGeoJsonExport ?: GeoJson.encode(layerForCurrentSelection(layers[active]))
-                          contentResolver.openOutputStream(uri)!!.use { it.write(geoJson.toByteArray(Charsets.UTF_8)) }
-                          pendingGeoJsonExport = null
-                          status.text = "GeoJSON exported"
-                      }'''
-new = r'''saveCode -> {
-                          val exportFile = pendingGeoJsonExportFile
-                              ?: throw IllegalStateException("Prepared GeoJSON export file is missing")
-                          contentResolver.openOutputStream(uri)!!.use { output ->
-                              exportFile.inputStream().use { input -> input.copyTo(output, 64 * 1024) }
-                          }
-                          exportFile.delete()
-                          pendingGeoJsonExportFile = null
-                          status.text = "GeoJSON exported"
-                      }'''
-main = once(main, old, new, "Stream GeoJSON file to SAF output")
+import re
+main, callback_count = re.subn(
+    r"saveCode -> \\{.*?status\\.text = \"GeoJSON exported\"\\s*\\}",
+    new,
+    main,
+    count=1,
+    flags=re.S
+)
+if callback_count != 1:
+    raise SystemExit(f"GeoJSON save callback pattern changed: found {callback_count}")
+
 main_path.write_text(main, encoding="utf-8")
 models_path.write_text(models, encoding="utf-8")
 assert "rasterImportExecutor.execute {" in main
