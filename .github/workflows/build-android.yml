@@ -509,6 +509,16 @@ jobs:
           print("Applied: all-renderer raster legend, live legend refresh, 100% vector opacity, selected-only vector exports.")
           PY
 
+      - name: Show vertical continuous colour ramp for RGB rasters
+        shell: bash
+        run: |
+          set -euo pipefail
+          python feature-patches/rgb-vertical-colour-ramp.py
+          python -m py_compile feature-patches/rgb-vertical-colour-ramp.py
+          grep -q 'RGB • Continuous colour ramp' agis14/app/src/main/java/com/agis/app/MainActivity.kt
+          grep -q 'GradientDrawable.Orientation.TOP_BOTTOM' agis14/app/src/main/java/com/agis/app/MainActivity.kt
+          echo "RGB band labels replaced with a vertical continuous colour ramp."
+
       - name: Optimize raster loading and selected-feature export
         shell: bash
         run: |
