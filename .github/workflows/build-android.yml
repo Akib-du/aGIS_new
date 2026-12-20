@@ -378,7 +378,7 @@ jobs:
               }
           }
           return panel
-      }'''
+          }'''
           main = replace_method(main, "    private fun rasterLegendView(raster: GisRasterLayer): View {",
                                 legend_method, "Raster legend renderer")
 
@@ -444,7 +444,7 @@ jobs:
           startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
               addCategory(Intent.CATEGORY_OPENABLE); type = "application/geo+json"; putExtra(Intent.EXTRA_TITLE, exportLayer.name + ".geojson")
           }, saveCode)
-      }'''
+          }'''
           main = replace_method(main, "    private fun saveGeoJson() {",
                                 new_save_geo, "GeoJSON selected export snapshot")
 
