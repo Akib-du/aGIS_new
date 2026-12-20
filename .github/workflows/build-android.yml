@@ -430,9 +430,9 @@ jobs:
               feature.copy(geometry = feature.geometry.copy())
           }.toMutableList()
           return layer.copy(features = selected)
-      }
+          }
 
-      '''
+          '''
           main = replace_once(main, "    private fun saveGeoJson() {",
                               helper + "    private fun saveGeoJson() {",
                               "Selected feature export helper insertion")
