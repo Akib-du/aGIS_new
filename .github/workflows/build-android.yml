@@ -509,6 +509,17 @@ jobs:
           print("Applied: all-renderer raster legend, live legend refresh, 100% vector opacity, selected-only vector exports.")
           PY
 
+      - name: Optimize raster loading and selected-feature export
+        shell: bash
+        run: |
+          set -euo pipefail
+          python feature-patches/fix-raster-export-performance.py
+          python -m py_compile feature-patches/fix-raster-export-performance.py
+          grep -q 'rasterImportExecutor.execute' agis14/app/src/main/java/com/agis/app/MainActivity.kt
+          grep -q 'maxDimension = 2048' agis14/app/src/main/java/com/agis/app/MainActivity.kt
+          grep -q 'pendingGeoJsonExportFile' agis14/app/src/main/java/com/agis/app/MainActivity.kt
+          echo "Raster import and selected export performance safeguards applied."
+
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
