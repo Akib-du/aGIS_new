@@ -200,6 +200,50 @@ jobs:
           grep -q 'map?.uiSettings?.isScrollGesturesEnabled = true' agis14/app/src/main/java/com/agis/app/MainActivity.kt
           echo "Separate KMZ tool, complete line-network polygonization and persistent map gestures applied."
 
+      - name: Inspect exact Contents, symbology and export methods after feature patches
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          from pathlib import Path
+          import re
+          root = Path("agis14/app/src/main/java/com/agis/app")
+          main = root / "MainActivity.kt"
+          lines = main.read_text(encoding="utf-8").splitlines()
+          targets = re.compile(r"fun\s+(?:saveGeoJson|exportVector|exportVectorAs|showRasterSymbology|importRaster|rasterLegendView|refresh|layerMenu|saveKml)\b")
+          print("===== TARGET MAINACTIVITY METHODS =====")
+          for start, line in enumerate(lines):
+              if not targets.search(line):
+                  continue
+              brace = 0
+              opened = False
+              end = start
+              for j in range(start, min(len(lines), start+600)):
+                  brace += lines[j].count("{") - lines[j].count("}")
+                  if "{" in lines[j]:
+                      opened = True
+                  if opened and brace == 0:
+                      end = j
+                      break
+              print(f"--- {start+1}-{end+1} ---")
+              for n in range(start, end+1):
+                  print(f"{n+1}: {lines[n]}")
+          print("===== SELECTED EXPORT REFERENCES =====")
+          for p in root.rglob("*.kt"):
+              tx = p.read_text(encoding="utf-8", errors="replace").splitlines()
+              hits = [i for i,line in enumerate(tx) if re.search(r"saveGeoJson|exportVectorAs|GeoJson\.encode\(layer\)|selectedFeatureIndices", line)]
+              if hits:
+                  print(f"### {p}")
+                  for i in hits[:60]:
+                      print(f"{i+1}: {tx[i]}")
+          print("===== OPACITY DEFAULTS =====")
+          for p in root.rglob("*.kt"):
+              tx = p.read_text(encoding="utf-8", errors="replace").splitlines()
+              for i,line in enumerate(tx):
+                  if re.search(r"opacity:Float=|opacity = 0\.32|optDouble\(\"opacity\", 0\.32|fillOpacity:s\.opacity",line):
+                      print(f"{p}:{i+1}: {line}")
+          PY
+
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
