@@ -13,14 +13,14 @@ else:
     if when_start < 0:
         raise SystemExit("Raster renderer legend switch was not found.")
 
-    # Match the complete RGB (0) branch independent of the source indentation.
+    # Match the complete RGB (0) branch independent of source indentation.
     pattern = re.compile(
-        r"(?ms)^(?P<indent>[ \\t]*)0 -> \\{.*?(?=^(?P=indent)1 -> \\{)"
+        r"(?ms)^(?P<indent>[ \t]*)0 -> \{.*?(?=^(?P=indent)1 -> \{)"
     )
     match = pattern.search(source, when_start)
     if not match:
         nearby = source[when_start:when_start + 1800]
-        raise SystemExit("RGB renderer branch boundaries were not found. Source excerpt:\\n" + nearby)
+        raise SystemExit("RGB renderer branch boundaries were not found. Source excerpt:\n" + nearby)
 
     branch = """
 0 -> {
@@ -68,7 +68,7 @@ else:
     panel.addView(row)
 }"""
     indent = match.group("indent")
-    replacement = textwrap.indent(textwrap.dedent(branch).strip("\\n"), indent)
+    replacement = textwrap.indent(textwrap.dedent(branch).strip("\n"), indent)
     source = source[:match.start()] + replacement + source[match.end():]
     path.write_text(source, encoding="utf-8")
     print("Replaced RGB channel labels with a vertical continuous colour ramp.")
