@@ -67,6 +67,12 @@ jobs:
           set -euo pipefail
           python feature-patches/inspect-symbology-contents.py
 
+      - name: Inspect raster legend and selected export implementation
+        shell: bash
+        run: |
+          set -euo pipefail
+          python feature-patches/inspect-render-export.py
+
       - name: Apply GIS classification, multi-add and KML improvements
         shell: bash
         run: |
