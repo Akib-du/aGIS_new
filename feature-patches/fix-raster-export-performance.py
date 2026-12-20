@@ -21,10 +21,11 @@ block = once(block, "GdalEngine.renderRaster(file.absolutePath, png.absolutePath
 block = once(block,
     "                // Independently exercise the embedded Rasterio binding on the original source dataset.\n                val rasterioDetails = PythonEngine.rasterioMetadata(this, file.absolutePath)\n                val rasterioReady = !rasterioDetails.startsWith(\"Rasterio metadata failed:\")\n",
     "", "Remove redundant Rasterio scan")
-block = once(block,
-    'status.text = "Raster displayed • \${metadata.optInt("width")} × \${metadata.optInt("height")} preview pixels • Rasterio \${if (rasterioReady) "OK" else "ERROR"}"',
-    'status.text = "Raster displayed • \${metadata.optInt("width")} × \${metadata.optInt("height")} preview pixels"',
-    "Raster status")
+status_line = next((line for line in block.splitlines() if 'status.text = "Raster displayed' in line), None)
+if status_line is None or " • Rasterio " not in status_line:
+    raise SystemExit("Raster status line pattern changed")
+block = block.replace(status_line, status_line.split(" • Rasterio ")[0] + '"')
+
 if block.count("Thread {") != 1 or block.count("}.start()") != 1: raise SystemExit("import thread pattern changed")
 block = block.replace("Thread {", "rasterImportExecutor.execute {", 1).replace("}.start()", "}", 1)
 main = main[:start] + block + main[end:]
