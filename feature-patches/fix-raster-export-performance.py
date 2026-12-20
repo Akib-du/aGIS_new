@@ -26,8 +26,12 @@ if status_line is None or " • Rasterio " not in status_line:
     raise SystemExit("Raster status line pattern changed")
 block = block.replace(status_line, status_line.split(" • Rasterio ")[0] + '"')
 
-if block.count("Thread {") != 1 or block.count("}.start()") != 1: raise SystemExit("import thread pattern changed")
-block = block.replace("Thread {", "rasterImportExecutor.execute {", 1).replace("}.start()", "}", 1)
+thread_pos = block.find("Thread {")
+start_pos = block.rfind("}.start()")
+if thread_pos < 0 or start_pos < 0: raise SystemExit(f"import thread pattern changed: Thread={{thread_pos}}, start={{start_pos}}")
+block = block[:thread_pos] + block[thread_pos:].replace("Thread {", "rasterImportExecutor.execute {", 1)
+start_pos = block.rfind("}.start()")
+block = block[:start_pos] + "}" + block[start_pos + len("}.start()"): ]
 main = main[:start] + block + main[end:]
 models = once(models, "var renderMaxDimension: Int = 4096", "var renderMaxDimension: Int = 2048", "Initial preview budget")
 main = once(main, "feature.copy(geometry = feature.geometry.copy())", "feature", "Avoid deep geometry clone")
