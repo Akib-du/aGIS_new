@@ -206,6 +206,16 @@ jobs:
           echo "===== Generated MainActivity source around snapping geometry ====="
           nl -ba agis14/app/src/main/java/com/agis/app/MainActivity.kt | sed -n '6540,6850p'
 
+      - name: Fix GeometryCollection export and reload for vector overlays
+        shell: bash
+        run: |
+          set -euo pipefail
+          python feature-patches/fix-geometrycollection-export.py
+          grep -q 'geometry is GeometryCollection' agis14/app/src/main/java/com/agis/app/GisModels.kt
+          grep -q '"GeometryCollection"->' agis14/app/src/main/java/com/agis/app/GisModels.kt
+          grep -q 'is GeometryCollection->' agis14/app/src/main/java/com/agis/app/GisModels.kt
+          echo "GeoJSON GeometryCollection export/import support applied."
+
       - name: Fix separate KMZ toolbox, network polygonization and edit zoom
         shell: bash
         run: |
