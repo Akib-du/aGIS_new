@@ -538,6 +538,21 @@ jobs:
           grep -q 'pendingGeoJsonExportFile' agis14/app/src/main/java/com/agis/app/MainActivity.kt
           echo "Raster import and selected export performance safeguards applied."
 
+      - name: Integrate GRASS hydrology, terrain and raster tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          python feature-patches/add-grass-processing.py
+          python -m py_compile \
+            feature-patches/add-grass-processing.py \
+            feature-patches/grass_backend.py \
+            agis14/app/src/main/python/grass_backend.py
+          grep -q 'val grassRasterTools' agis14/app/src/main/java/com/agis/app/MainActivity.kt
+          grep -q 'PythonEngine.grassTool' agis14/app/src/main/java/com/agis/app/MainActivity.kt
+          grep -q 'fun grassTool(context: Context' agis14/app/src/main/java/com/agis/app/PythonEngine.kt
+          test -s agis14/app/src/main/assets/grass-runtime.zip
+          echo "GRASS GIS 8.6 native processing tools and runtime asset integrated."
+
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
@@ -614,6 +629,23 @@ jobs:
           test -s "$DEST/libproj.so"
           test -s "$DEST/libgeos_c.so"
           echo "Packaged $copied GDAL runtime shared libraries plus libc++_shared.so"
+
+      - name: Download GRASS GIS 8.6.0 Android ARM64 runtime
+        uses: actions/download-artifact@v4
+        with:
+          name: grass-8.6.0-android-arm64-api24
+          run-id: 51124449373
+          github-token: \${{ github.token }}
+          path: \${{ runner.temp }}/grass-artifact
+
+      - name: Prepare slim GRASS runtime APK asset
+        shell: bash
+        run: |
+          set -euo pipefail
+          python feature-patches/prepare-grass-runtime.py \
+            "$RUNNER_TEMP/grass-artifact" \
+            agis14/app/src/main/assets \
+            agis14/app/src/main/jniLibs/arm64-v8a
 
       - name: Download saved Android NumPy wheel
         shell: bash
