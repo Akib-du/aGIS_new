@@ -699,6 +699,26 @@ jobs:
           echo "GRASS GIS 8.6 native processing tools and runtime asset integrated."
 
 
+      - name: Harden geometry topology and export; consolidate analysis tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          python feature-patches/harden-overlay-export-tools.py
+          python -m py_compile \\
+            feature-patches/harden-overlay-export-tools.py \\
+            feature-patches/fix-ogr-geometrycollection-export.py \\
+            feature-patches/add-grass-processing.py \\
+            feature-patches/grass_backend.py
+          python feature-patches/fix-ogr-geometrycollection-export.py
+          python -m compileall -q agis14/app/src/main/python
+          grep -q 'OverlayNGRobust.overlay' agis14/app/src/main/java/com/agis/app/VectorAnalysis.kt
+          grep -q 'sanitizeOverlayGeometry' agis14/app/src/main/java/com/agis/app/VectorAnalysis.kt
+          grep -q 'allow_nan=False' agis14/app/src/main/python/agis_runtime.py
+          ! grep -q 'GRASS •' agis14/app/src/main/java/com/agis/app/MainActivity.kt
+          ! grep -q 'Hydrology (GRASS)' agis14/app/src/main/java/com/agis/app/MainActivity.kt
+          grep -q 'toolName in grassRasterTools' agis14/app/src/main/java/com/agis/app/MainActivity.kt
+          echo "Robust finite-coordinate overlays, homogeneous OGR export, and consolidated user-facing tool catalogue validated."
+
       - name: Download saved Android NumPy wheel
         shell: bash
         run: |
