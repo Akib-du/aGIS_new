@@ -188,7 +188,7 @@ while IFS= read -r -d '' lib; do
   name="$(basename "$lib")"
   destination="$BUNDLE_GISBASE/lib/$name"
   if [[ -e "$destination" ]]; then
-    if ! cmp -s <(readlink -f "$lib") "$destination"; then
+    if ! cmp -s "$lib" "$destination"; then
       echo "Conflicting shared library name in GDAL prefix: $name" >&2
       exit 1
     fi
