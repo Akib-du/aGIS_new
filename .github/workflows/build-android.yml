@@ -636,7 +636,7 @@ jobs:
         run: |
           set -euo pipefail
           python feature-patches/prepare-grass-runtime.py \
-            "$RUNNER_TEMP/grass-artifact" \
+            "$RUNNER_TEMP/grass-artifacts" \
             agis14/app/src/main/assets \
             agis14/app/src/main/jniLibs/arm64-v8a
 
