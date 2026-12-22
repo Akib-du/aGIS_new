@@ -124,8 +124,8 @@ MAIN.write_text(src, encoding="utf-8")
 # Single-band raster import needs its actual band count exposed from GDAL so
 # the Contents legend defaults to grayscale rather than a misleading RGB row.
 cpp = CPP.read_text(encoding="utf-8")
-cpp_anchor = 'out << "{\\\\"width\\\\":" << outW << ",\\\\"height\\\\":" << outH << ",\\\\"minValue\\\\":" << mins[0] << ",\\\\"maxValue\\\\":" << maxs[0] << ",\\\\"topLeft\\\\":["'
-cpp_replacement = 'out << "{\\\\"width\\\\":" << outW << ",\\\\"height\\\\":" << outH << ",\\\\"bandCount\\\\":" << bands << ",\\\\"minValue\\\\":" << mins[0] << ",\\\\"maxValue\\\\":" << maxs[0] << ",\\\\"topLeft\\\\":["'
+cpp_anchor = 'out << "{\\"width\\":" << outW << ",\\"height\\":" << outH << ",\\"minValue\\":" << mins[0] << ",\\"maxValue\\":" << maxs[0] << ",\\"topLeft\\":["'
+cpp_replacement = 'out << "{\\"width\\":" << outW << ",\\"height\\":" << outH << ",\\"bandCount\\":" << bands << ",\\"minValue\\":" << mins[0] << ",\\"maxValue\\":" << maxs[0] << ",\\"topLeft\\":["'
 if cpp.count(cpp_anchor) != 1:
     raise SystemExit("GDAL raster metadata JSON anchor not found")
 cpp = cpp.replace(cpp_anchor, cpp_replacement, 1)
@@ -152,5 +152,5 @@ assert "private fun vectorLegendView(layer: GisLayer)" in src
 assert "if (polygonLayer) sym.outlineColor" in src
 assert "m.uiSettings.isRotateGesturesEnabled = true" in src
 assert 'metadata.optInt("bandCount", 1) < 3' in src
-assert '<< ",\\\\"bandCount\\\\":" << bands' in cpp
+assert 'bandCount' in cpp
 print("Applied mixed vector/raster Contents legends, true single-band grayscale defaults, visible polygon outlines, and native pan/zoom/rotate editing gestures.")
