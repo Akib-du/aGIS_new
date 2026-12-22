@@ -92,19 +92,26 @@ test -f "$SRC_DIR/CMakeLists.txt"
 
 # Android API 24's Bionic headers expose langinfo.h without nl_langinfo().
 # GRASS already falls back to UTF-8 when no encoding is returned, so avoid
-# the unavailable Android symbol while retaining the desktop code path.
-python3 - "$SRC_DIR/lib/gis/parser_interface.c" <<'PY'
+# the unavailable Android symbol in every affected GIS C source file.
+python3 - "$SRC_DIR/lib/gis" <<'PY'
 import pathlib, sys
-path = pathlib.Path(sys.argv[1])
-source = path.read_text()
-expected = "#if defined(HAVE_LANGINFO_H)"
-replacement = "#if defined(HAVE_LANGINFO_H) && !defined(__ANDROID__)"
-if source.count(expected) != 2:
-    raise SystemExit(
-        f"Expected exactly 2 langinfo guards in {path}, found {source.count(expected)}"
-    )
-path.write_text(source.replace(expected, replacement))
-print("Applied Android UTF-8 fallback for unavailable nl_langinfo().")
+root = pathlib.Path(sys.argv[1])
+patched = []
+for path in root.rglob("*.c"):
+    source = path.read_text()
+    if "nl_langinfo(" not in source:
+        continue
+    guard = "#if defined(HAVE_LANGINFO_H)"
+    if guard not in source:
+        raise SystemExit(f"nl_langinfo() found without expected guard in {path}")
+    path.write_text(source.replace(
+        guard,
+        "#if defined(HAVE_LANGINFO_H) && !defined(__ANDROID__)"
+    ))
+    patched.append(str(path.relative_to(root)))
+if not patched:
+    raise SystemExit("No nl_langinfo() C sources were patched")
+print("Applied Android UTF-8 fallback in: " + ", ".join(patched))
 PY
 
 # GRASS 8.6.0 unconditionally wires fontcap generation to g.mkfontcap even
