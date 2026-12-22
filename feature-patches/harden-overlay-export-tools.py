@@ -143,11 +143,7 @@ safe_difference = r'''    private fun safeDifference(input: Geometry, mask: Geom
 src = replace_function(src, "    private fun safeDifference(", safe_difference)
 
 # Replace all remaining unary unions in this file with the robust finite-coordinate path.
-src = src.replace("UnaryUnionOp.union(maskGeometries)", "robustUnion(maskGeometries)")
-src = src.replace("UnaryUnionOp.union(maskParts)", "robustUnion(maskParts)")
-src = src.replace("UnaryUnionOp.union(a.features.mapNotNull", "robustUnion(a.features.mapNotNull")
-src = src.replace("UnaryUnionOp.union(b.features.mapNotNull", "robustUnion(b.features.mapNotNull")
-src = src.replace("UnaryUnionOp.union(overlay.features.mapNotNull", "robustUnion(overlay.features.mapNotNull")
+src = src.replace("UnaryUnionOp.union(", "robustUnion(")
 if "UnaryUnionOp.union(" in src:
     raise SystemExit("Unhardened UnaryUnionOp call remains in VectorAnalysis.kt")
 
