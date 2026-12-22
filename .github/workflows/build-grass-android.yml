@@ -1,0 +1,93 @@
+name: Build GRASS GIS Android ARM64 Runtime
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/build-grass-android.yml"
+      - "grass-android/**"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: grass-android-arm64-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-grass:
+    name: GRASS 8.6.0 • Android arm64-v8a
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+
+    env:
+      GRASS_VERSION: "8.6.0"
+      ANDROID_API: "24"
+      ANDROID_ABI: arm64-v8a
+      BUILD_JOBS: "3"
+
+    steps:
+      - name: Checkout build scripts
+        uses: actions/checkout@v4
+
+      - name: Install host build tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential binutils bison flex cmake ninja-build \
+            pkg-config python3 python3-dev git curl ca-certificates
+
+      - name: Set up Android SDK and NDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: "platform-tools platforms;android-35 build-tools;35.0.0 ndk;30.0.16248370 cmake;3.22.1"
+
+      - name: Export Android NDK environment
+        shell: bash
+        run: |
+          set -euo pipefail
+          NDK="$ANDROID_HOME/ndk/30.0.16248370"
+          test -f "$NDK/build/cmake/android.toolchain.cmake"
+          echo "ANDROID_NDK_HOME=$NDK" >> "$GITHUB_ENV"
+
+      - name: Download and verify the existing Android GDAL prefix
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/gdal"
+          curl --fail --location --retry 8 --retry-all-errors --retry-delay 5 \
+            "https://github.com/Akib-du/GDAL/releases/download/android-gdal-3.12.4-arm64-api24/gdal-prefix.tgz" \
+            -o "$RUNNER_TEMP/gdal-prefix.tgz"
+          echo "14dd15411bcf75141c303253ce8fa2fcb7c18f2d80ec4bb2051267815110f9b3  $RUNNER_TEMP/gdal-prefix.tgz" | sha256sum --check -
+          tar -xzf "$RUNNER_TEMP/gdal-prefix.tgz" -C "$RUNNER_TEMP/gdal"
+          P="$RUNNER_TEMP/gdal/arm64-android-gis"
+          test -s "$P/include/gdal.h"
+          test -s "$P/include/proj.h"
+          test -s "$P/lib/libgdal.so"
+          test -d "$P/share/gdal"
+          test -d "$P/share/proj"
+          echo "GDAL_PREFIX=$P" >> "$GITHUB_ENV"
+          echo "Verified Android GDAL/PROJ prefix."
+
+      - name: Build standalone GRASS GIS native runtime
+        shell: bash
+        run: |
+          set -euo pipefail
+          chmod +x grass-android/build-runtime.sh
+          grass-android/build-runtime.sh
+
+      - name: Upload standalone GRASS Android runtime
+        uses: actions/upload-artifact@v4
+        with:
+          name: grass-8.6.0-android-arm64-api24
+          path: |
+            ${{ runner.temp }}/grass-artifacts/grass-8.6.0-android-arm64-v8a-api24.tar.gz
+            ${{ runner.temp }}/grass-artifacts/native-dependency-report.txt
+            ${{ runner.temp }}/grass-artifacts/build-manifest.txt
+            ${{ runner.temp }}/grass-artifacts/SHA256SUMS
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30
