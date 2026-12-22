@@ -1,94 +1,100 @@
 from pathlib import Path
 
 MAIN = Path("agis14/app/src/main/java/com/agis/app/MainActivity.kt")
+CPP = Path("agis14/app/src/main/cpp/gdal_jni.cpp")
 src = MAIN.read_text(encoding="utf-8")
 
-def replace_once(old, new, label):
-    global src
-    count = src.count(old)
+def replace_once(source, old, new, label):
+    count = source.count(old)
     if count != 1:
-        raise SystemExit(f"{label}: expected exactly one source block, found {count}")
-    src = src.replace(old, new, 1)
+        raise SystemExit(label + ": expected one match, found " + str(count))
+    return source.replace(old, new, 1)
 
+# 1) Never consume MapLibre's touch stream while digitizing. Vertices are
+# committed by OnMapClickListener; MapLibre must receive two-finger gestures.
 start = src.find("    private fun handleMapDrawingTouch(event: MotionEvent): Boolean {")
 end = src.find("    private fun renderSketchOverlay()", start)
 if start < 0 or end < 0:
-    raise SystemExit("Could not locate drawing-touch handler boundaries.")
+    raise SystemExit("Drawing touch handler boundaries not found")
 touch = '''    private fun handleMapDrawingTouch(event: MotionEvent): Boolean {
-        val drawingMode = mode ?: return false
-        if (drawingMode != "Point" && drawingMode != "MultiPoint" &&
-            drawingMode != "Line" && drawingMode != "Polygon") return false
-
-        // Vertex creation is handled by MapLibre's OnMapClickListener. Do not
-        // consume touch events here: MapLibre must receive the complete stream
-        // to recognize pinch zoom, two-finger pan and map rotation while editing.
-        // Pointer events must never be converted into sketch vertices.
+        // Drawing vertices are added from the map click callback. Consuming
+        // ACTION_DOWN/MOVE/UP here disables MapLibre pinch/rotate/pan gestures.
+        // Let all pointer sequences reach the map engine, including Cut Polygon
+        // (which uses the Line sketch mode).
+        val drawing = mode in setOf("Point", "MultiPoint", "Line", "Polygon")
+        if (drawing) {
+            runCatching { map?.uiSettings?.isZoomGesturesEnabled = true }
+            runCatching { map?.uiSettings?.isRotateGesturesEnabled = true }
+            runCatching { map?.uiSettings?.isScrollGesturesEnabled = true }
+        }
         return false
     }
 
 '''
 src = src[:start] + touch + src[end:]
 
+# 2) The LineLayer sits above FillLayer and was repainting polygon edges with
+# lineColor, hiding fillOutlineColor. Render polygon edges with outlineColor.
 old = "        val lineColorExpression = vectorColorExpression(layer, sym.lineColor)"
-new = '''        val isPolygonLayer = layer.geometryType.lowercase(Locale.ROOT).contains("polygon")
-        val lineColorExpression = if (isPolygonLayer) sym.outlineColor
+new = '''        val polygonLayer = layer.geometryType.contains("polygon", ignoreCase = true) ||
+            layer.features.any { it.geometry is org.locationtech.jts.geom.Polygon ||
+                it.geometry is org.locationtech.jts.geom.MultiPolygon }
+        val lineColorExpression = if (polygonLayer) sym.outlineColor
             else vectorColorExpression(layer, sym.lineColor)'''
-replace_once(old, new, "Polygon outline colour rendering")
+src = replace_once(src, old, new, "Polygon outline renderer")
 
-anchor = '''            if (token.startsWith("R:")) {
-                val raster = rasters.firstOrNull { it.id == id }
-                if (raster != null) contents.addView(rasterLegendView(raster), LinearLayout.LayoutParams(-1, dp(66)).apply {
-                    setMargins(dp(34), 0, dp(4), dp(5))
-                })
+# 3) Insert a geometry-aware vector legend below every vector Contents row.
+refresh_start = src.find("    private fun refresh() {")
+refresh_end = src.find("\n    private fun rasterLegendView(", refresh_start + 1)
+if refresh_start < 0 or refresh_end < 0:
+    raise SystemExit("Contents refresh method boundaries not found")
+refresh = src[refresh_start:refresh_end]
+anchor = '            if (token.startsWith("R:")) {'
+if refresh.count(anchor) != 1:
+    raise SystemExit("Expected one raster branch in refresh(); found " + str(refresh.count(anchor)))
+vector_row = '''            if (!token.startsWith("R:")) {
+                val vectorIndex = layers.indexOfFirst { it.id == id }
+                val vector = layers.getOrNull(vectorIndex)
+                if (vector != null) {
+                    contents.addView(vectorLegendView(vector), LinearLayout.LayoutParams(-1, dp(25)).apply {
+                        setMargins(dp(34), 0, dp(4), dp(4))
+                    })
+                }
             }
 '''
-new_anchor = '''            if (token.startsWith("R:")) {
-                val raster = rasters.firstOrNull { it.id == id }
-                if (raster != null) contents.addView(rasterLegendView(raster), LinearLayout.LayoutParams(-1, dp(66)).apply {
-                    setMargins(dp(34), 0, dp(4), dp(5))
-                })
-            } else {
-                val vector = layers.firstOrNull { it.id == id }
-                if (vector != null) contents.addView(vectorLegendView(vector), LinearLayout.LayoutParams(-1, dp(34)).apply {
-                    setMargins(dp(34), 0, dp(4), dp(4))
-                })
-            }
-'''
-replace_once(anchor, new_anchor, "Contents vector legend insertion")
+refresh = refresh.replace(anchor, vector_row + anchor, 1)
+src = src[:refresh_start] + refresh + src[refresh_end:]
 
 method_anchor = "    private fun rasterLegendView(raster: GisRasterLayer): View {"
 vector_method = '''    private fun vectorLegendView(layer: GisLayer): View {
         val style = layer.symbology
-        val geometry = layer.geometryType.lowercase(Locale.ROOT)
+        val type = layer.geometryType.lowercase(Locale.ROOT)
+        val isPoint = type.contains("point")
+        val isLine = type.contains("line")
         val symbol = View(this).apply {
             background = android.graphics.drawable.GradientDrawable().apply {
-                when {
-                    geometry.contains("point") -> shape = android.graphics.drawable.GradientDrawable.OVAL
-                    else -> shape = android.graphics.drawable.GradientDrawable.RECTANGLE
-                }
-                val fill = runCatching {
-                    Color.parseColor(if (geometry.contains("line")) style.lineColor
-                        else if (geometry.contains("point")) style.pointColor else style.fillColor)
-                }.getOrDefault(0xff70a7d8.toInt())
-                val outline = runCatching { Color.parseColor(style.outlineColor) }
-                    .getOrDefault(0xff233746.toInt())
-                setColor(fill)
-                setStroke(dp(2), outline)
+                shape = if (isPoint) android.graphics.drawable.GradientDrawable.OVAL
+                    else android.graphics.drawable.GradientDrawable.RECTANGLE
+                val fillHex = if (isPoint) style.pointColor else if (isLine) style.lineColor else style.fillColor
+                val fill = runCatching { Color.parseColor(fillHex) }.getOrDefault(0xff70a7d8.toInt())
+                val outline = runCatching { Color.parseColor(style.outlineColor) }.getOrDefault(0xff233746.toInt())
+                setColor(if (isLine) Color.TRANSPARENT else fill)
+                setStroke(dp(if (isLine) 2 else 1), if (isLine) fill else outline)
                 cornerRadius = dp(2).toFloat()
             }
             alpha = style.opacity.coerceIn(0.15f, 1f)
         }
         val description = when {
-            geometry.contains("point") -> "Point symbol  •  Fill / Outline"
-            geometry.contains("line") -> "Line symbol  •  " + style.lineColor
-            else -> "Polygon  •  Fill / Outline"
+            isPoint -> "Point symbol"
+            isLine -> "Line symbol"
+            else -> "Polygon fill / outline"
         }
         return LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             addView(symbol, LinearLayout.LayoutParams(
-                if (geometry.contains("line")) dp(24) else dp(17),
-                if (geometry.contains("line")) dp(4) else dp(17)
+                if (isLine) dp(22) else dp(16),
+                if (isLine) dp(3) else dp(15)
             ).apply { gravity = Gravity.CENTER_VERTICAL; setMargins(dp(1), 0, dp(7), 0) })
             addView(TextView(this@MainActivity).apply {
                 text = description
@@ -101,17 +107,50 @@ vector_method = '''    private fun vectorLegendView(layer: GisLayer): View {
     }
 
 '''
-replace_once(method_anchor, vector_method + method_anchor, "Vector legend view method")
+src = replace_once(src, method_anchor, vector_method + method_anchor, "Vector Contents legend view")
 
-replace_once(
-    "            else -> listOf(Color.BLACK, Color.WHITE)\n        }.let { if (raster.reverseRamp) it.reversed() else it }",
-    "            else -> listOf(0xff000000.toInt(), 0xff404040.toInt(), 0xff808080.toInt(), 0xffbfbfbf.toInt(), 0xffffffff.toInt())\n        }.let { if (raster.reverseRamp) it.reversed() else it }",
-    "Default grayscale raster legend"
-)
+# 4) Explicitly enable gestures as the map loads; this is especially important
+# after prior tools have changed gesture state during an edit session.
+map_anchor = "            map = m\n"
+map_setup = '''            map = m
+            runCatching { m.uiSettings.isZoomGesturesEnabled = true }
+            runCatching { m.uiSettings.isRotateGesturesEnabled = true }
+            runCatching { m.uiSettings.isScrollGesturesEnabled = true }
+'''
+src = replace_once(src, map_anchor, map_setup, "Map gesture defaults")
 
 MAIN.write_text(src, encoding="utf-8")
+
+# Single-band raster import needs its actual band count exposed from GDAL so
+# the Contents legend defaults to grayscale rather than a misleading RGB row.
+cpp = CPP.read_text(encoding="utf-8")
+cpp_anchor = 'out << "{\\\\"width\\\\":" << outW << ",\\\\"height\\\\":" << outH << ",\\\\"minValue\\\\":" << mins[0] << ",\\\\"maxValue\\\\":" << maxs[0] << ",\\\\"topLeft\\\\":["'
+cpp_replacement = 'out << "{\\\\"width\\\\":" << outW << ",\\\\"height\\\\":" << outH << ",\\\\"bandCount\\\\":" << bands << ",\\\\"minValue\\\\":" << mins[0] << ",\\\\"maxValue\\\\":" << maxs[0] << ",\\\\"topLeft\\\\":["'
+if cpp.count(cpp_anchor) != 1:
+    raise SystemExit("GDAL raster metadata JSON anchor not found")
+cpp = cpp.replace(cpp_anchor, cpp_replacement, 1)
+CPP.write_text(cpp, encoding="utf-8")
+
+# Use renderer 2 for single-band rasters: grayscale legend and original min/max.
+raster_anchor = '''                    topLeftLon = tl.getDouble(0), topLeftLat = tl.getDouble(1),
+                    topRightLon = tr.getDouble(0), topRightLat = tr.getDouble(1),
+                    bottomRightLon = br.getDouble(0), bottomRightLat = br.getDouble(1),
+                    bottomLeftLon = bl.getDouble(0), bottomLeftLat = bl.getDouble(1),
+                    rasterMin = metadata.optDouble("minValue", Double.NaN),'''
+raster_replacement = '''                    topLeftLon = tl.getDouble(0), topLeftLat = tl.getDouble(1),
+                    topRightLon = tr.getDouble(0), topRightLat = tr.getDouble(1),
+                    bottomRightLon = br.getDouble(0), bottomRightLat = br.getDouble(1),
+                    bottomLeftLon = bl.getDouble(0), bottomLeftLat = bl.getDouble(1),
+                    renderer = if (metadata.optInt("bandCount", 1) < 3) 2 else 0,
+                    rasterMin = metadata.optDouble("minValue", Double.NaN),'''
+src = replace_once(src, raster_anchor, raster_replacement, "Single-band raster default renderer")
+MAIN.write_text(src, encoding="utf-8")
+
+# Source-level assertions catch accidental no-op changes before Gradle starts.
+assert "return false\n    }\n\n    private fun renderSketchOverlay()" in src
 assert "private fun vectorLegendView(layer: GisLayer)" in src
-assert "MapLibre must receive the complete stream" in src
-assert "val isPolygonLayer = layer.geometryType.lowercase(Locale.ROOT).contains(\"polygon\")" in src
-assert "0xffbfbfbf.toInt()" in src
-print("Applied: vector legends, explicit grayscale raster ramp, visible polygon outlines, and native map gestures during sketch/cut editing.")
+assert "if (polygonLayer) sym.outlineColor" in src
+assert "m.uiSettings.isRotateGesturesEnabled = true" in src
+assert 'metadata.optInt("bandCount", 1) < 3' in src
+assert '<< ",\\\\"bandCount\\\\":" << bands' in cpp
+print("Applied mixed vector/raster Contents legends, true single-band grayscale defaults, visible polygon outlines, and native pan/zoom/rotate editing gestures.")
