@@ -173,17 +173,18 @@ done
 
 mkdir -p "$BUNDLE/opt/grass"
 cp -a "$INSTALLED_PREFIX/." "$BUNDLE/opt/grass/"
-mkdir -p "$GISBASE/lib" "$BUNDLE/opt/grass/share"
+BUNDLE_GISBASE="$BUNDLE/opt/grass/lib/grass86"
+mkdir -p "$BUNDLE_GISBASE/lib" "$BUNDLE/opt/grass/share"
 
 # Include the same Android-target GDAL/PROJ/GEOS/SQLite runtime libraries
 # used by aGIS, plus the NDK's shared C++ runtime.
 shopt -s nullglob
 for lib in "$GDAL_PREFIX"/lib/*.so "$GDAL_PREFIX"/lib/*.so.*; do
-  cp -a "$lib" "$GISBASE/lib/"
+  cp -a "$lib" "$BUNDLE_GISBASE/lib/"
 done
 CXX_RUNTIME="$NDK_SYSROOT/usr/lib/aarch64-linux-android/libc++_shared.so"
 test -f "$CXX_RUNTIME"
-install -m 755 "$CXX_RUNTIME" "$GISBASE/lib/libc++_shared.so"
+install -m 755 "$CXX_RUNTIME" "$BUNDLE_GISBASE/lib/libc++_shared.so"
 
 cp -a "$GDAL_PREFIX/share/gdal" "$BUNDLE/opt/grass/share/gdal"
 cp -a "$GDAL_PREFIX/share/proj" "$BUNDLE/opt/grass/share/proj"
