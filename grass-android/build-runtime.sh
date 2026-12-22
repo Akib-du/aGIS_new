@@ -90,6 +90,23 @@ echo "== Fetching official GRASS source $GRASS_VERSION =="
 git clone --depth 1 --branch "$GRASS_VERSION" https://github.com/OSGeo/grass.git "$SRC_DIR"
 test -f "$SRC_DIR/CMakeLists.txt"
 
+# Android API 24's Bionic headers expose langinfo.h without nl_langinfo().
+# GRASS already falls back to UTF-8 when no encoding is returned, so avoid
+# the unavailable Android symbol while retaining the desktop code path.
+python3 - "$SRC_DIR/lib/gis/parser_interface.c" <<'PY'
+import pathlib, sys
+path = pathlib.Path(sys.argv[1])
+source = path.read_text()
+expected = "#if defined(HAVE_LANGINFO_H)"
+replacement = "#if defined(HAVE_LANGINFO_H) && !defined(__ANDROID__)"
+if source.count(expected) != 2:
+    raise SystemExit(
+        f"Expected exactly 2 langinfo guards in {path}, found {source.count(expected)}"
+    )
+path.write_text(source.replace(expected, replacement))
+print("Applied Android UTF-8 fallback for unavailable nl_langinfo().")
+PY
+
 # GRASS 8.6.0 unconditionally wires fontcap generation to g.mkfontcap even
 # when Freetype is disabled. This headless Android build intentionally omits
 # desktop font rendering, so guard that optional target and its generated file.
