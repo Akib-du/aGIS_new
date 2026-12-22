@@ -557,6 +557,18 @@ jobs:
           grep -q 'pendingGeoJsonExportFile' agis14/app/src/main/java/com/agis/app/MainActivity.kt
           echo "Raster import and selected export performance safeguards applied."
 
+      - name: Fix Contents legends, polygon outlines and edit gestures
+        shell: bash
+        run: |
+          set -euo pipefail
+          python feature-patches/fix-contents-outline-edit-gestures.py
+          python -m py_compile feature-patches/fix-contents-outline-edit-gestures.py
+          grep -q 'private fun vectorLegendView(layer: GisLayer)' agis14/app/src/main/java/com/agis/app/MainActivity.kt
+          grep -q 'MapLibre must receive the complete stream' agis14/app/src/main/java/com/agis/app/MainActivity.kt
+          grep -q 'val isPolygonLayer = layer.geometryType.lowercase(Locale.ROOT).contains("polygon")' agis14/app/src/main/java/com/agis/app/MainActivity.kt
+          grep -q '0xffbfbfbf.toInt()' agis14/app/src/main/java/com/agis/app/MainActivity.kt
+          echo "Contents vector/raster legends, polygon outline colour and native editing gestures applied."
+
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
