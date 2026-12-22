@@ -212,7 +212,9 @@ MAIN.write_text(src, encoding="utf-8")
 # Source-level assertions catch accidental no-op changes before Gradle starts.
 assert "return false\n    }\n\n    private fun renderSketchOverlay()" in src
 assert "private fun vectorLegendView(layer: GisLayer)" in src
-assert "if (polygonLayer) sym.outlineColor" in src
+assert "if (isPolygonLayer) Expression.color(Color.parseColor(sym.outlineColor))" in src
+assert "GradientDrawable.Orientation.TOP_BOTTOM" in src
+assert "raster.rasterMax.isFinite()" in src and "raster.rasterMin.isFinite()" in src
 assert "m.uiSettings.isRotateGesturesEnabled = true" in src
 assert 'metadata.optInt("bandCount", 1) < 3' in src
 assert 'bandCount' in cpp
