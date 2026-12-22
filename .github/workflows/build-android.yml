@@ -704,10 +704,10 @@ jobs:
         run: |
           set -euo pipefail
           python feature-patches/harden-overlay-export-tools.py
-          python -m py_compile \\
+          python -m py_compile \
             feature-patches/harden-overlay-export-tools.py \\
-            feature-patches/fix-ogr-geometrycollection-export.py \\
-            feature-patches/add-grass-processing.py \\
+            feature-patches/fix-ogr-geometrycollection-export.py \
+            feature-patches/add-grass-processing.py \
             feature-patches/grass_backend.py
           python feature-patches/fix-ogr-geometrycollection-export.py
           python -m compileall -q agis14/app/src/main/python
