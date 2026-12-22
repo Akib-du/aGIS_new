@@ -218,99 +218,48 @@ path.write_text(source)
 print("Disabled desktop-only Cairo thumbnails for the headless Android build.")
 PY
 
-# Static helper data for Python command scripts must be installed from the
-# source tree. The upstream POST_BUILD copy commands only run when those
-# optional custom targets are explicitly built; the headless install does not
-# build every script target. Installing the source files directly is reliable
-# and keeps the module resources in the final GISBASE.
+# Install static helper data directly from the official GRASS source tree.
+# The upstream install rules reference generated OUTDIR folders whose copy
+# commands only run when optional script targets are built; the headless
+# configuration does not guarantee those target post-build commands run.
 python3 - "$SRC_DIR/scripts/CMakeLists.txt" <<'PY'
-import pathlib, sys
+import pathlib, re, sys
 path = pathlib.Path(sys.argv[1])
 source = path.read_text()
-replacements = [
+rules = [
     (
-        """add_custom_command(
-    TARGET d.polar
-    POST_BUILD
-    COMMAND
-        \${CMAKE_COMMAND} -E make_directory
-        \${OUTDIR}/\${GRASS_INSTALL_ETCDIR}/d.polar
-    COMMAND
-        \${CMAKE_COMMAND} -E copy \${CMAKE_CURRENT_SOURCE_DIR}/d.polar/ps_defs.eps
-        \${OUTDIR}/\${GRASS_INSTALL_ETCDIR}/d.polar
-)
-install(
-    DIRECTORY \${OUTDIR}/\${GRASS_INSTALL_ETCDIR}/d.polar
-    DESTINATION \${GRASS_INSTALL_ETCDIR}
-)
-""",
-        """# Install the static EPS prolog from source. The optional d.polar
-# custom target is not part of the default headless build.
-install(
-    FILES \${CMAKE_CURRENT_SOURCE_DIR}/d.polar/ps_defs.eps
-    DESTINATION \${GRASS_INSTALL_ETCDIR}/d.polar
-)
-"""
+        r"install\(\s*DIRECTORY $\{OUTDIR\}/$\{GRASS_INSTALL_ETCDIR\}/d\.polar\s*DESTINATION $\{GRASS_INSTALL_ETCDIR\}\s*\)",
+        """install(
+    FILES ${CMAKE_CURRENT_SOURCE_DIR}/d.polar/ps_defs.eps
+    DESTINATION ${GRASS_INSTALL_ETCDIR}/d.polar
+)"""
     ),
     (
-        """add_custom_command(
-    TARGET db.test
-    POST_BUILD
-    COMMAND
-        \${CMAKE_COMMAND} -E make_directory
-        \${OUTDIR}/\${GRASS_INSTALL_ETCDIR}/db.test
-    COMMAND
-        \${CMAKE_COMMAND} -E copy \${CMAKE_CURRENT_SOURCE_DIR}/db.test/test1
-        \${OUTDIR}/\${GRASS_INSTALL_ETCDIR}/db.test
-)
-install(
-    DIRECTORY \${OUTDIR}/\${GRASS_INSTALL_ETCDIR}/db.test
-    DESTINATION \${GRASS_INSTALL_ETCDIR}
-)
-""",
-        """# Install the test driver data directly from source.
-install(
-    FILES \${CMAKE_CURRENT_SOURCE_DIR}/db.test/test1
-    DESTINATION \${GRASS_INSTALL_ETCDIR}/db.test
-)
-"""
+        r"install\(\s*DIRECTORY $\{OUTDIR\}/$\{GRASS_INSTALL_ETCDIR\}/db\.test\s*DESTINATION $\{GRASS_INSTALL_ETCDIR\}\s*\)",
+        """install(
+    FILES ${CMAKE_CURRENT_SOURCE_DIR}/db.test/test1
+    DESTINATION ${GRASS_INSTALL_ETCDIR}/db.test
+)"""
     ),
     (
-        """add_custom_command(
-    TARGET i.band.library
-    POST_BUILD
-    COMMAND
-        \${CMAKE_COMMAND} -E make_directory
-        \${OUTDIR}/\${GRASS_INSTALL_ETCDIR}/i.band.library
-    COMMAND
-        \${CMAKE_COMMAND} -E copy
-        \${CMAKE_CURRENT_SOURCE_DIR}/i.band.library/landsat.json
-        \${CMAKE_CURRENT_SOURCE_DIR}/i.band.library/sentinel.json
-        \${OUTDIR}/\${GRASS_INSTALL_ETCDIR}/i.band.library
-)
-install(
-    DIRECTORY \${OUTDIR}/\${GRASS_INSTALL_ETCDIR}/i.band.library
-    DESTINATION \${GRASS_INSTALL_ETCDIR}
-)
-""",
-        """# Install band metadata directly from source, independent of optional
-# script-target execution in headless builds.
-install(
+        r"install\(\s*DIRECTORY $\{OUTDIR\}/$\{GRASS_INSTALL_ETCDIR\}/i\.band\.library\s*DESTINATION $\{GRASS_INSTALL_ETCDIR\}\s*\)",
+        """install(
     FILES
-        \${CMAKE_CURRENT_SOURCE_DIR}/i.band.library/landsat.json
-        \${CMAKE_CURRENT_SOURCE_DIR}/i.band.library/sentinel.json
-    DESTINATION \${GRASS_INSTALL_ETCDIR}/i.band.library
-)
-"""
+        ${CMAKE_CURRENT_SOURCE_DIR}/i.band.library/landsat.json
+        ${CMAKE_CURRENT_SOURCE_DIR}/i.band.library/sentinel.json
+    DESTINATION ${GRASS_INSTALL_ETCDIR}/i.band.library
+)"""
     ),
 ]
-for old, new in replacements:
-    count = source.count(old)
+for pattern, replacement in rules:
+    source, count = re.subn(pattern, lambda _m: replacement, source, count=1)
     if count != 1:
-        raise SystemExit(f"Expected exactly one matching upstream helper-data block, found {count}")
-    source = source.replace(old, new, 1)
+        raise SystemExit(f"Expected exactly one upstream install rule matching: {pattern}")
+if re.search(r"install\(\s*DIRECTORY $\{OUTDIR\}/$\{GRASS_INSTALL_ETCDIR\}/(?:d\.polar|db\.test|i\.band\.library)", source):
+    raise SystemExit("An old generated-output install rule remains")
+source = source.replace("$", chr(36))
 path.write_text(source)
-print("Rewired d.polar, db.test, and i.band.library helper-data install rules to source files.")
+print("Verified and patched all three static helper-data install rules.")
 PY
 
 echo "== Configuring GRASS for Android ARM64 =="
