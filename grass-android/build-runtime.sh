@@ -165,6 +165,43 @@ path.write_text(source.replace(old, new, 1))
 print("Applied headless Android fontcap target guard.")
 PY
 
+# Android Bionic does not implement pthread_cancel(). Stop GRASS worker
+# threads cooperatively: wake their condition variable and let the worker
+# observe its cancel flag before joining it.
+python3 - "$SRC_DIR/lib/gis/worker.c" <<'PY'
+import pathlib, sys
+path = pathlib.Path(sys.argv[1])
+source = path.read_text()
+old_wait = """        while (!w->func)
+            pthread_cond_wait(&w->cond, &w->mutex);
+
+        (*w->func)(w->closure);
+"""
+new_wait = """        while (!w->func && !w->cancel)
+            pthread_cond_wait(&w->cond, &w->mutex);
+
+        if (w->cancel) {
+            pthread_mutex_unlock(&w->mutex);
+            break;
+        }
+
+        (*w->func)(w->closure);
+"""
+old_cancel = """        w->cancel = 1;
+        pthread_cancel(w->thread);
+"""
+new_cancel = """        pthread_mutex_lock(&w->mutex);
+        w->cancel = 1;
+        pthread_cond_signal(&w->cond);
+        pthread_mutex_unlock(&w->mutex);
+"""
+if source.count(old_wait) != 1 or source.count(old_cancel) != 1:
+    raise SystemExit("Unexpected GRASS worker.c structure; refusing unsafe patch")
+source = source.replace(old_wait, new_wait, 1).replace(old_cancel, new_cancel, 1)
+path.write_text(source)
+print("Patched GRASS worker shutdown to use Android-compatible condition signalling.")
+PY
+
 # Color-table thumbnails are only used by the desktop GUI and require the
 # Cairo rendering driver. They are not part of this headless Android runtime.
 python3 - "$SRC_DIR/CMakeLists.txt" <<'PY'
