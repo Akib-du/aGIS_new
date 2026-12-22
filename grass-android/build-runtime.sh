@@ -90,6 +90,54 @@ echo "== Fetching official GRASS source $GRASS_VERSION =="
 git clone --depth 1 --branch "$GRASS_VERSION" https://github.com/OSGeo/grass.git "$SRC_DIR"
 test -f "$SRC_DIR/CMakeLists.txt"
 
+# GRASS 8.6.0 unconditionally wires fontcap generation to g.mkfontcap even
+# when Freetype is disabled. This headless Android build intentionally omits
+# desktop font rendering, so guard that optional target and its generated file.
+python3 - "$SRC_DIR/general/CMakeLists.txt" <<'PY'
+import pathlib, sys
+path = pathlib.Path(sys.argv[1])
+source = path.read_text()
+old = """add_dependencies(g.mkfontcap fonts)
+
+# TODO(FHS): rewire ${OUTDIR} path to ${PREFIX} in installed version of fontcap
+set(fontcap_file ${OUTDIR}/${GRASS_INSTALL_ETCDIR}/fontcap)
+
+add_custom_command(
+    OUTPUT ${fontcap_file}
+    COMMAND ${CMAKE_COMMAND} -E make_directory ${OUTDIR}/${GRASS_INSTALL_ETCDIR}
+    COMMAND ${grass_env_command} $<TARGET_FILE:g.mkfontcap> -s > ${fontcap_file}
+    DEPENDS g.mkfontcap fonts
+    VERBATIM
+)
+
+add_custom_target(generate_fontcap ALL DEPENDS ${fontcap_file})
+
+install(FILES ${fontcap_file} DESTINATION ${GRASS_INSTALL_ETCDIR})
+"""
+new = """if(TARGET g.mkfontcap)
+    add_dependencies(g.mkfontcap fonts)
+
+    # TODO(FHS): rewire ${OUTDIR} path to ${PREFIX} in installed version of fontcap
+    set(fontcap_file ${OUTDIR}/${GRASS_INSTALL_ETCDIR}/fontcap)
+
+    add_custom_command(
+        OUTPUT ${fontcap_file}
+        COMMAND ${CMAKE_COMMAND} -E make_directory ${OUTDIR}/${GRASS_INSTALL_ETCDIR}
+        COMMAND ${grass_env_command} $<TARGET_FILE:g.mkfontcap> -s > ${fontcap_file}
+        DEPENDS g.mkfontcap fonts
+        VERBATIM
+    )
+
+    add_custom_target(generate_fontcap ALL DEPENDS ${fontcap_file})
+    install(FILES ${fontcap_file} DESTINATION ${GRASS_INSTALL_ETCDIR})
+endif()
+"""
+if old not in source:
+    raise SystemExit("Expected GRASS fontcap CMake block not found; refusing unsafe patch")
+path.write_text(source.replace(old, new, 1))
+print("Applied headless Android fontcap target guard.")
+PY
+
 echo "== Configuring GRASS for Android ARM64 =="
 CMAKE_ARGS=(
   -S "$SRC_DIR"
