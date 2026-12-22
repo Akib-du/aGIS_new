@@ -219,47 +219,43 @@ print("Disabled desktop-only Cairo thumbnails for the headless Android build.")
 PY
 
 # Install static helper data directly from the official GRASS source tree.
-# The upstream install rules reference generated OUTDIR folders whose copy
-# commands only run when optional script targets are built; the headless
-# configuration does not guarantee those target post-build commands run.
 python3 - "$SRC_DIR/scripts/CMakeLists.txt" <<'PY'
 import pathlib, re, sys
 path = pathlib.Path(sys.argv[1])
 source = path.read_text()
 rules = [
     (
-        r"install\(\s*DIRECTORY $\{OUTDIR\}/$\{GRASS_INSTALL_ETCDIR\}/d\.polar\s*DESTINATION $\{GRASS_INSTALL_ETCDIR\}\s*\)",
+        r"install\(\s*DIRECTORY \$DOLLAR\{OUTDIR\}/\$DOLLAR\{GRASS_INSTALL_ETCDIR\}/d\.polar\s*DESTINATION \$DOLLAR\{GRASS_INSTALL_ETCDIR\}\s*\)",
         """install(
-    FILES ${CMAKE_CURRENT_SOURCE_DIR}/d.polar/ps_defs.eps
-    DESTINATION ${GRASS_INSTALL_ETCDIR}/d.polar
+    FILES DOLLAR{CMAKE_CURRENT_SOURCE_DIR}/d.polar/ps_defs.eps
+    DESTINATION DOLLAR{GRASS_INSTALL_ETCDIR}/d.polar
 )"""
     ),
     (
-        r"install\(\s*DIRECTORY $\{OUTDIR\}/$\{GRASS_INSTALL_ETCDIR\}/db\.test\s*DESTINATION $\{GRASS_INSTALL_ETCDIR\}\s*\)",
+        r"install\(\s*DIRECTORY \$DOLLAR\{OUTDIR\}/\$DOLLAR\{GRASS_INSTALL_ETCDIR\}/db\.test\s*DESTINATION \$DOLLAR\{GRASS_INSTALL_ETCDIR\}\s*\)",
         """install(
-    FILES ${CMAKE_CURRENT_SOURCE_DIR}/db.test/test1
-    DESTINATION ${GRASS_INSTALL_ETCDIR}/db.test
+    FILES DOLLAR{CMAKE_CURRENT_SOURCE_DIR}/db.test/test1
+    DESTINATION DOLLAR{GRASS_INSTALL_ETCDIR}/db.test
 )"""
     ),
     (
-        r"install\(\s*DIRECTORY $\{OUTDIR\}/$\{GRASS_INSTALL_ETCDIR\}/i\.band\.library\s*DESTINATION $\{GRASS_INSTALL_ETCDIR\}\s*\)",
+        r"install\(\s*DIRECTORY \$DOLLAR\{OUTDIR\}/\$DOLLAR\{GRASS_INSTALL_ETCDIR\}/i\.band\.library\s*DESTINATION \$DOLLAR\{GRASS_INSTALL_ETCDIR\}\s*\)",
         """install(
     FILES
-        ${CMAKE_CURRENT_SOURCE_DIR}/i.band.library/landsat.json
-        ${CMAKE_CURRENT_SOURCE_DIR}/i.band.library/sentinel.json
-    DESTINATION ${GRASS_INSTALL_ETCDIR}/i.band.library
+        DOLLAR{CMAKE_CURRENT_SOURCE_DIR}/i.band.library/landsat.json
+        DOLLAR{CMAKE_CURRENT_SOURCE_DIR}/i.band.library/sentinel.json
+    DESTINATION DOLLAR{GRASS_INSTALL_ETCDIR}/i.band.library
 )"""
     ),
 ]
 for pattern, replacement in rules:
+    pattern = pattern.replace("DOLLAR", "$")
+    replacement = replacement.replace("DOLLAR", "$")
     source, count = re.subn(pattern, lambda _m: replacement, source, count=1)
     if count != 1:
         raise SystemExit(f"Expected exactly one upstream install rule matching: {pattern}")
-if re.search(r"install\(\s*DIRECTORY $\{OUTDIR\}/$\{GRASS_INSTALL_ETCDIR\}/(?:d\.polar|db\.test|i\.band\.library)", source):
-    raise SystemExit("An old generated-output install rule remains")
-source = source.replace("$", chr(36))
 path.write_text(source)
-print("Verified and patched all three static helper-data install rules.")
+print("Patched d.polar, db.test, and i.band.library helper-data install rules.")
 PY
 
 echo "== Configuring GRASS for Android ARM64 =="
