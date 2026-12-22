@@ -130,6 +130,9 @@ new = """if(TARGET g.mkfontcap)
 
     add_custom_target(generate_fontcap ALL DEPENDS ${fontcap_file})
     install(FILES ${fontcap_file} DESTINATION ${GRASS_INSTALL_ETCDIR})
+else()
+    # The top-level build expects this target even when fonts are disabled.
+    add_custom_target(generate_fontcap)
 endif()
 """
 if old not in source:
