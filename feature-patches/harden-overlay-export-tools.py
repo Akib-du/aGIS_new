@@ -306,6 +306,8 @@ grass_src = grass_src.replace('"Hydrology (GRASS)"', '"Hydrology"')
 grass_src = grass_src.replace('"Terrain (GRASS)"', '"Terrain"')
 grass_src = grass_src.replace('"Raster Analysis (GRASS)"', '"Raster Analysis"')
 grass_src = grass_src.replace("GRASS • ", "")
+grass_src = grass_src.replace('if "Fill" not in main_text:', 'if "Stream Extraction" not in main_text:')
+grass_src = grass_src.replace("if '\"Fill\" ->' not in main_text:", "if '\"Stream Extraction\" ->' not in main_text:")
 grass_src = grass_src.replace('"Fill Sinks (D8)"', '"Fill"')
 grass_src = grass_src.replace('"Flow Direction (D8)"', '"Flow Direction"')
 grass_src = grass_src.replace('"Flow Accumulation (MFD)"', '"Flow Accumulation"')
@@ -332,6 +334,18 @@ main_text = MAIN.read_text(encoding="utf-8")
 main_text = main_text.replace("GRASS • ", "")
 main_text = main_text.replace("GRASS GIS 8.6", "Native processing")
 main_text = main_text.replace("GRASS", "native")
+main_text = main_text.replace('"Hydrology (native)"', '"Hydrology"')
+main_text = main_text.replace('"Terrain (native)"', '"Terrain"')
+main_text = main_text.replace('"Raster Analysis (native)"', '"Raster Analysis"')
+duplicate_names = {"Fill", "Flow Direction", "Flow Accumulation", "Watershed", "Focal Statistics"}
+filtered_lines = []
+for line in main_text.splitlines():
+    if any(f'Triple("Hydrology", "{name}",' in line for name in duplicate_names):
+        continue
+    if 'Triple("Raster Analysis", "Focal Statistics",' in line:
+        continue
+    filtered_lines.append(line)
+main_text = "\n".join(filtered_lines) + "\n"
 for tool in ("Fill", "Flow Direction", "Flow Accumulation", "Watershed"):
     main_text = main_text.replace(
         f'Triple("Spatial Analyst", "{tool}",',
