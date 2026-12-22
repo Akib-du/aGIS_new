@@ -1,5 +1,6 @@
 from pathlib import Path
 import re
+import textwrap
 
 MAIN = Path("agis14/app/src/main/java/com/agis/app/MainActivity.kt")
 CPP = Path("agis14/app/src/main/cpp/gdal_jni.cpp")
@@ -75,13 +76,16 @@ position = positions[-1]
 refresh = refresh[:position] + vector_row + refresh[position:]
 src = src[:refresh_start] + refresh + src[refresh_end:]
 
-# Render single-band grayscale like ArcGIS Pro: vertical black-to-white ramp
-# with source pixel maximum/minimum beside it.
+# Render single-band grayscale like ArcGIS Pro: vertical ramp and source values.
 gray_pattern = re.compile(
-    r'(?ms)^([ \\t]*)2 -> \\{\\n\\1    heading\\("Singleband grayscale • Band " \\+ raster\\.band\\)\\n'
-    r'\\1    addGradient\\(listOf\\(Color\\.BLACK, Color\\.WHITE\\), "", true\\)\\n\\1\\}'
+    r'(?ms)^([ \t]*)2 -> \{\n\1    heading\("Singleband grayscale • Band " \+ raster\.band\)\n'
+    r'\1    addGradient\(listOf\(Color\.BLACK, Color\.WHITE\), "", true\)\n\1\}'
 )
-gray_branch = """2 -> {
+gray_match = gray_pattern.search(src)
+if not gray_match:
+    raise SystemExit("Single-band grayscale Contents renderer branch not found")
+gray_branch = r"""
+2 -> {
     heading("Singleband grayscale • Band " + raster.band)
     val row = LinearLayout(this).apply {
         orientation = LinearLayout.HORIZONTAL
@@ -115,16 +119,14 @@ gray_branch = """2 -> {
     row.addView(bar, LinearLayout.LayoutParams(dp(22), dp(60)))
     row.addView(labels, LinearLayout.LayoutParams(0, dp(60), 1f))
     panel.addView(row)
-}"""
-gray_replaced, gray_count = gray_pattern.subn(
-    lambda match: match.group(1) + gray_branch.replace("\\n", "\\n" + match.group(1)).replace("\\n", "\\n"),
-    src, count=1
+}
+"""
+gray_indent = gray_match.group(1)
+gray_replacement = "\n".join(
+    gray_indent + line if line else line
+    for line in textwrap.dedent(gray_branch).strip("\n").splitlines()
 )
-# Build the intended indentation separately if the source branch exists.
-if gray_count == 1:
-    src = gray_replaced
-elif "Singleband grayscale • Band" not in src:
-    raise SystemExit("Single-band grayscale Contents renderer branch not found")
+src = src[:gray_match.start()] + gray_replacement + src[gray_match.end():]
 
 method_anchor = "    private fun rasterLegendView(raster: GisRasterLayer): View {"
 vector_method = '''    private fun vectorLegendView(layer: GisLayer): View {
