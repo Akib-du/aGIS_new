@@ -332,6 +332,15 @@ main_text = MAIN.read_text(encoding="utf-8")
 main_text = main_text.replace("GRASS • ", "")
 main_text = main_text.replace("GRASS GIS 8.6", "Native processing")
 main_text = main_text.replace("GRASS", "native")
+for tool in ("Fill", "Flow Direction", "Flow Accumulation", "Watershed"):
+    main_text = main_text.replace(
+        f'Triple("Spatial Analyst", "{tool}",',
+        f'Triple("Hydrology", "{tool}",'
+    )
+main_text = main_text.replace(
+    'Triple("Spatial Analyst", "Focal Statistics",',
+    'Triple("Raster Analysis", "Focal Statistics",'
+)
 MAIN.write_text(main_text, encoding="utf-8")
 
 backend_src = BACKEND.read_text(encoding="utf-8")
