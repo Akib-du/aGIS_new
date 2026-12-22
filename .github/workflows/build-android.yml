@@ -34,6 +34,15 @@ jobs:
       - name: Checkout build repository
         uses: actions/checkout@v4
 
+      - name: Install GRASS native build host tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential binutils bison flex cmake ninja-build \
+            pkg-config python3-dev git curl ca-certificates
+
       - name: Extract uploaded aGIS source archive
         shell: bash
         run: |
@@ -615,13 +624,12 @@ jobs:
           test -s "$DEST/libgeos_c.so"
           echo "Packaged $copied GDAL runtime shared libraries plus libc++_shared.so"
 
-      - name: Download GRASS GIS 8.6.0 Android ARM64 runtime
-        uses: actions/download-artifact@v4
-        with:
-          name: grass-8.6.0-android-arm64-api24
-          run-id: 51124449373
-          github-token: \${{ github.token }}
-          path: \${{ runner.temp }}/grass-artifact
+      - name: Build GRASS GIS 8.6.0 Android ARM64 runtime
+        shell: bash
+        run: |
+          set -euo pipefail
+          chmod +x grass-android/build-runtime.sh
+          grass-android/build-runtime.sh
 
       - name: Prepare slim GRASS runtime APK asset
         shell: bash
