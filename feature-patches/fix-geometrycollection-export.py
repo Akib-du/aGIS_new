@@ -36,11 +36,11 @@ new = '''            "MultiPolygon"->gf.createMultiPolygon(Array(a!!.length()){p
 if old not in src: raise SystemExit("Could not find readGeometry switch")
 src = src.replace(old, new, 1)
 old = '''            is MultiPolygon->JSONObject().put("type","MultiPolygon").put("coordinates",JSONArray().also{a->(0 until g.numGeometries).forEach{a.put(writeGeometry(g.getGeometryN(it)).getJSONArray("coordinates"))}})
-            else->error("Unsupported export \${g.geometryType}")
+            else->error("Unsupported export ${g.geometryType}")
 '''
 new = '''            is MultiPolygon->JSONObject().put("type","MultiPolygon").put("coordinates",JSONArray().also{a->(0 until g.numGeometries).forEach{a.put(writeGeometry(g.getGeometryN(it)).getJSONArray("coordinates"))}})
             is GeometryCollection->JSONObject().put("type","GeometryCollection").put("geometries",JSONArray().also{a->(0 until g.numGeometries).forEach{a.put(writeGeometry(g.getGeometryN(it)))}})
-            else->error("Unsupported export \${g.geometryType}")
+            else->error("Unsupported export ${g.geometryType}")
 '''
 if old not in src: raise SystemExit("Could not find writeGeometry switch")
 src = src.replace(old, new, 1)
