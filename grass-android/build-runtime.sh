@@ -165,6 +165,22 @@ path.write_text(source.replace(old, new, 1))
 print("Applied headless Android fontcap target guard.")
 PY
 
+# Color-table thumbnails are only used by the desktop GUI and require the
+# Cairo rendering driver. They are not part of this headless Android runtime.
+python3 - "$SRC_DIR/CMakeLists.txt" <<'PY'
+import pathlib, sys
+path = pathlib.Path(sys.argv[1])
+source = path.read_text()
+start = "add_custom_target(\n    r_colors_thumbnails"
+end = "\nset(misc_files\n    AUTHORS"
+if source.count(start) != 1 or source.count(end) != 1:
+    raise SystemExit("Expected one GRASS color-thumbnail target block")
+source = source.replace(start, "if(WITH_CAIRO AND WITH_GUI)\n" + start, 1)
+source = source.replace(end, "\nendif()\n" + end, 1)
+path.write_text(source)
+print("Disabled desktop-only Cairo thumbnails for the headless Android build.")
+PY
+
 echo "== Configuring GRASS for Android ARM64 =="
 CMAKE_ARGS=(
   -S "$SRC_DIR"
