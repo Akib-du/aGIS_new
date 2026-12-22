@@ -1,4 +1,5 @@
 from pathlib import Path
+import re
 
 MAIN = Path("agis14/app/src/main/java/com/agis/app/MainActivity.kt")
 CPP = Path("agis14/app/src/main/cpp/gdal_jni.cpp")
@@ -73,6 +74,57 @@ vector_row = '''            if (!token.startsWith("R:")) {
 position = positions[-1]
 refresh = refresh[:position] + vector_row + refresh[position:]
 src = src[:refresh_start] + refresh + src[refresh_end:]
+
+# Render single-band grayscale like ArcGIS Pro: vertical black-to-white ramp
+# with source pixel maximum/minimum beside it.
+gray_pattern = re.compile(
+    r'(?ms)^([ \\t]*)2 -> \\{\\n\\1    heading\\("Singleband grayscale • Band " \\+ raster\\.band\\)\\n'
+    r'\\1    addGradient\\(listOf\\(Color\\.BLACK, Color\\.WHITE\\), "", true\\)\\n\\1\\}'
+)
+gray_branch = """2 -> {
+    heading("Singleband grayscale • Band " + raster.band)
+    val row = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+    }
+    val bar = View(this).apply {
+        background = android.graphics.drawable.GradientDrawable(
+            android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(Color.WHITE, 0xff808080.toInt(), Color.BLACK)
+        ).apply {
+            cornerRadius = dp(2).toFloat()
+            setStroke(dp(1), 0xff9aa5ad.toInt())
+        }
+    }
+    val labels = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        gravity = Gravity.CENTER_VERTICAL
+        setPadding(dp(6), 0, 0, 0)
+    }
+    labels.addView(TextView(this).apply {
+        text = if (raster.rasterMax.isFinite()) String.format(Locale.US, "%.6f", raster.rasterMax) else "Max: —"
+        textSize = 9f
+        setTextColor(uiText)
+    })
+    labels.addView(View(this), LinearLayout.LayoutParams(1, 0, 1f))
+    labels.addView(TextView(this).apply {
+        text = if (raster.rasterMin.isFinite()) String.format(Locale.US, "%.6f", raster.rasterMin) else "Min: —"
+        textSize = 9f
+        setTextColor(uiText)
+    })
+    row.addView(bar, LinearLayout.LayoutParams(dp(22), dp(60)))
+    row.addView(labels, LinearLayout.LayoutParams(0, dp(60), 1f))
+    panel.addView(row)
+}"""
+gray_replaced, gray_count = gray_pattern.subn(
+    lambda match: match.group(1) + gray_branch.replace("\\n", "\\n" + match.group(1)).replace("\\n", "\\n"),
+    src, count=1
+)
+# Build the intended indentation separately if the source branch exists.
+if gray_count == 1:
+    src = gray_replaced
+elif "Singleband grayscale • Band" not in src:
+    raise SystemExit("Single-band grayscale Contents renderer branch not found")
 
 method_anchor = "    private fun rasterLegendView(raster: GisRasterLayer): View {"
 vector_method = '''    private fun vectorLegendView(layer: GisLayer): View {
