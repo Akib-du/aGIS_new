@@ -316,7 +316,6 @@ grass_src = grass_src.replace('"Flow Accumulation (MFD)"', '"Flow Accumulation"'
 grass_src = grass_src.replace('"Watershed Basins"', '"Watershed"')
 # Keep one Focal Statistics item: the standard catalog entry is the consolidated one.
 grass_src = grass_src.replace('    ("Raster Analysis", "Focal Statistics", "Run neighbourhood statistics: average, median, min, max, range, sum or standard deviation."),\n', '')
-grass_src = grass_src.replace('"Focal Statistics",\n            "Raster Calculator"', '"Raster Calculator"')
 grass_src = grass_src.replace('toolName.startsWith("GRASS •")', 'toolName in grassRasterTools')
 grass_src = grass_src.replace('if (toolName.startsWith("GRASS •")) {', 'if (toolName in grassRasterTools) {')
 grass_src = grass_src.replace('"GRASS GIS 8.6 native ARM64 engine. Outputs preserve the input CRS. Fill sinks only when they are DEM artifacts; genuine wetlands/depressions may be meaningful."', '"Native hydrology and terrain engine. Outputs preserve the input CRS. Fill sinks only when they are DEM artifacts; genuine wetland depressions may be meaningful."')
@@ -327,6 +326,14 @@ grass_src = grass_src.replace('"Flow Accumulation (MFD)" ->', '"Flow Accumulatio
 grass_src = grass_src.replace('"Watershed Basins" ->', '"Watershed" ->')
 # Dispatch aliases expected by the Python backend.
 GRASS_PATCH.write_text(grass_src, encoding="utf-8")
+
+# The build already applied the integration script, so update its generated UI too.
+main_text = MAIN.read_text(encoding="utf-8")
+main_text = main_text.replace("GRASS • ", "")
+main_text = main_text.replace("GRASS GIS 8.6", "Native processing")
+main_text = main_text.replace("GRASS r.watershed", "native MFD watershed")
+main_text = main_text.replace("GRASS neighbourhood", "raster neighbourhood")
+MAIN.write_text(main_text, encoding="utf-8")
 
 backend_src = BACKEND.read_text(encoding="utf-8")
 backend_src = backend_src.replace('key = str(tool).strip()', '''key = str(tool).strip()
@@ -340,5 +347,8 @@ backend_src = backend_src.replace('key = str(tool).strip()', '''key = str(tool).
     key = aliases.get(key, key)
     key = "GRASS • " + key''')
 BACKEND.write_text(backend_src, encoding="utf-8")
+generated_backend = Path("agis14/app/src/main/python/grass_backend.py")
+if generated_backend.is_file():
+    generated_backend.write_text(backend_src, encoding="utf-8")
 
 print("Hardened JTS overlays, OGR export preflight, and consolidated tool labels.")
