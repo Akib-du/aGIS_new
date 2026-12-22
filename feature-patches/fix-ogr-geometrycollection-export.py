@@ -2,68 +2,128 @@ from pathlib import Path
 
 path = Path("agis14/app/src/main/python/agis_runtime.py")
 src = path.read_text(encoding="utf-8")
+
 if "import math\n" not in src and "import json\n" in src:
     src = src.replace("import json\n", "import json\nimport math\n", 1)
+
+anchor = '''    source_path = os.path.join(output_dir, "source.geojson")
     with open(source_path, "w", encoding="utf-8") as f:
         f.write(geojson_text)
 '''
-replacement = r'''    # OGR's GeoJSON reader can represent GeometryCollections, but the
-    # Shapefile translator cannot safely write mixed collection geometries.
-    # Normalize each collection to its highest-dimensional family first.
+replacement = r'''    # Sanitize coordinates and normalize GeometryCollections before OGR.
     payload = json.loads(geojson_text)
 
-    def _flatten_export_geometry(geometry, leaves):
+    def _finite_position(value):
+        if not isinstance(value, (list, tuple)) or len(value) < 2:
+            return None
+        try:
+            x, y = float(value[0]), float(value[1])
+        except (TypeError, ValueError, OverflowError):
+            return None
+        if not math.isfinite(x) or not math.isfinite(y):
+            return None
+        return [x, y]
+
+    def _clean_nested(value):
+        if not isinstance(value, (list, tuple)):
+            return None
+        position = _finite_position(value)
+        if position is not None:
+            return position
+        return [item for item in (_clean_nested(v) for v in value) if item is not None]
+
+    def _clean_ring(ring):
+        points = _clean_nested(ring)
+        if not isinstance(points, list):
+            return None
+        points = [p for p in points if isinstance(p, list) and len(p) == 2]
+        if len(points) < 3:
+            return None
+        if points[0] != points[-1]:
+            points.append(points[0])
+        if len(points) < 4 or len({(p[0], p[1]) for p in points[:-1]}) < 3:
+            return None
+        return points
+
+    def _clean_geometry(geometry):
+        if not isinstance(geometry, dict):
+            return None
+        kind = geometry.get("type")
+        coordinates = geometry.get("coordinates")
+        if kind == "GeometryCollection":
+            parts = [_clean_geometry(g) for g in geometry.get("geometries", [])]
+            parts = [g for g in parts if g]
+            return {"type": kind, "geometries": parts} if parts else None
+        if kind == "Point":
+            point = _finite_position(coordinates)
+            return {"type": kind, "coordinates": point} if point else None
+        if kind == "MultiPoint":
+            points = _clean_nested(coordinates)
+            points = [p for p in points if isinstance(p, list) and len(p) == 2]
+            return {"type": kind, "coordinates": points} if points else None
+        if kind == "LineString":
+            points = _clean_nested(coordinates)
+            points = [p for p in points if isinstance(p, list) and len(p) == 2]
+            return {"type": kind, "coordinates": points} if len(points) >= 2 else None
+        if kind == "MultiLineString":
+            lines = [_clean_geometry({"type": "LineString", "coordinates": line}) for line in (coordinates or [])]
+            lines = [line["coordinates"] for line in lines if line]
+            return {"type": kind, "coordinates": lines} if lines else None
+        if kind == "Polygon":
+            rings = [_clean_ring(ring) for ring in (coordinates or [])]
+            rings = [ring for ring in rings if ring]
+            return {"type": kind, "coordinates": rings} if rings else None
+        if kind == "MultiPolygon":
+            polygons = [_clean_geometry({"type": "Polygon", "coordinates": polygon}) for polygon in (coordinates or [])]
+            polygons = [polygon["coordinates"] for polygon in polygons if polygon]
+            return {"type": kind, "coordinates": polygons} if polygons else None
+        return None
+
+    def _flatten(geometry, leaves):
         if not geometry:
             return
-        kind = geometry.get("type")
-        coords = geometry.get("coordinates")
+        kind = geometry["type"]
         if kind == "GeometryCollection":
             for child in geometry.get("geometries", []):
-                _flatten_export_geometry(child, leaves)
+                _flatten(child, leaves)
         elif kind == "MultiPolygon":
-            for part in coords or []:
-                leaves.append({"type": "Polygon", "coordinates": part})
+            leaves.extend({"type": "Polygon", "coordinates": p} for p in geometry["coordinates"])
         elif kind == "MultiLineString":
-            for part in coords or []:
-                leaves.append({"type": "LineString", "coordinates": part})
+            leaves.extend({"type": "LineString", "coordinates": p} for p in geometry["coordinates"])
         elif kind == "MultiPoint":
-            for part in coords or []:
-                leaves.append({"type": "Point", "coordinates": part})
-        elif kind in ("Polygon", "LineString", "Point"):
+            leaves.extend({"type": "Point", "coordinates": p} for p in geometry["coordinates"])
+        else:
             leaves.append(geometry)
 
-    def _normalize_export_collection(geometry):
-        if not geometry or geometry.get("type") != "GeometryCollection":
-            return geometry
+    dimensions = {"Point": 0, "MultiPoint": 0, "LineString": 1, "MultiLineString": 1,
+                  "Polygon": 2, "MultiPolygon": 2}
+    cleaned_features = []
+    for feature in payload.get("features", []):
+        geometry = _clean_geometry(feature.get("geometry"))
         leaves = []
-        _flatten_export_geometry(geometry, leaves)
+        _flatten(geometry, leaves)
         if not leaves:
-            return None
-        dimensions = {"Point": 0, "LineString": 1, "Polygon": 2}
-        wanted = max(dimensions[item["type"]] for item in leaves)
-        selected = [item for item in leaves if dimensions[item["type"]] == wanted]
-        if wanted == 2:
-            if len(selected) == 1:
-                return selected[0]
-            return {"type": "MultiPolygon", "coordinates": [item["coordinates"] for item in selected]}
-        if wanted == 1:
-            if len(selected) == 1:
-                return selected[0]
-            return {"type": "MultiLineString", "coordinates": [item["coordinates"] for item in selected]}
-        if len(selected) == 1:
-            return selected[0]
-        return {"type": "MultiPoint", "coordinates": [item["coordinates"] for item in selected]}
+            continue
+        dimension = max(dimensions[g["type"]] for g in leaves)
+        selected = [g for g in leaves if dimensions[g["type"]] == dimension]
+        family = {0: "MultiPoint", 1: "MultiLineString", 2: "MultiPolygon"}[dimension]
+        if dimension == 0:
+            parts = [p for g in selected for p in (g["coordinates"] if g["type"] == "MultiPoint" else [g["coordinates"]])]
+        elif dimension == 1:
+            parts = [p for g in selected for p in (g["coordinates"] if g["type"] == "MultiLineString" else [g["coordinates"]])]
+        else:
+            parts = [p for g in selected for p in (g["coordinates"] if g["type"] == "MultiPolygon" else [g["coordinates"]])]
+        copied = dict(feature)
+        copied["geometry"] = {"type": family, "coordinates": parts}
+        cleaned_features.append(copied)
 
-    features = payload.get("features", [])
-    cleaned = []
-    for feature in features:
-        geometry = feature.get("geometry")
-        if geometry and geometry.get("type") == "GeometryCollection":
-            feature["geometry"] = _normalize_export_collection(geometry)
-        if feature.get("geometry"):
-            cleaned.append(feature)
-    payload["features"] = cleaned
-    geojson_text = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
+    families = {feature["geometry"]["type"] for feature in cleaned_features}
+    if len(families) > 1:
+        raise ValueError("Shapefile requires one geometry family. Export point, line and polygon layers separately.")
+    if not cleaned_features:
+        raise ValueError("No valid finite geometries remain after geometry repair.")
+    payload["features"] = cleaned_features
+    geojson_text = json.dumps(payload, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
 
     source_path = os.path.join(output_dir, "source.geojson")
     with open(source_path, "w", encoding="utf-8") as f:
@@ -72,7 +132,5 @@ replacement = r'''    # OGR's GeoJSON reader can represent GeometryCollections, 
 if src.count(anchor) != 1:
     raise SystemExit("Could not locate export_vector_geojson source write block")
 src = src.replace(anchor, replacement, 1)
-if "_normalize_export_collection" not in src:
-    raise SystemExit("GeoJSON collection export normalization check failed")
 path.write_text(src, encoding="utf-8")
-print("Added GeometryCollection normalization before GDAL/OGR Shapefile and FileGDB translation.")
+print("Added finite-coordinate validation and homogeneous geometry normalization before OGR translation.")
