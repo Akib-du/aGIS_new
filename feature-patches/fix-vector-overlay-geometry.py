@@ -108,7 +108,9 @@ if "private fun layerDimension(layer: GisLayer)" not in src:
 clip = r'''    fun clip(input:GisLayer,mask:GisLayer):GisLayer {
         require(mask.features.isNotEmpty()) { "Clip mask has no features" }
         val dimension = layerDimension(input)
-        val maskGeometries = mask.features.map { repairedForOverlay(it.geometry) }
+        val maskDimension = layerDimension(mask)
+        val maskGeometries = mask.features.mapNotNull { geometryForDimension(it.geometry, maskDimension)?.let { geometry -> repairedForOverlay(geometry) } }
+        require(maskGeometries.isNotEmpty()) { "Clip mask contains no usable geometries" }
         val union = UnaryUnionOp.union(maskGeometries)
         val out = input.features.mapNotNull { feature ->
             val geometry = safeIntersection(feature.geometry, union, dimension) ?: return@mapNotNull null
@@ -173,8 +175,10 @@ union = r'''    fun union(a:GisLayer,b:GisLayer):GisLayer {
         require(a.features.isNotEmpty() && b.features.isNotEmpty())
         val dimension = minOf(layerDimension(a), layerDimension(b))
         val out = mutableListOf<GisFeature>()
-        val maskA = UnaryUnionOp.union(a.features.map { repairedForOverlay(it.geometry) })
-        val maskB = UnaryUnionOp.union(b.features.map { repairedForOverlay(it.geometry) })
+        val dimensionA = layerDimension(a)
+        val dimensionB = layerDimension(b)
+        val maskA = UnaryUnionOp.union(a.features.mapNotNull { geometryForDimension(it.geometry, dimensionA)?.let { geometry -> repairedForOverlay(geometry) } })
+        val maskB = UnaryUnionOp.union(b.features.mapNotNull { geometryForDimension(it.geometry, dimensionB)?.let { geometry -> repairedForOverlay(geometry) } })
         for (left in a.features) for (right in b.features) {
             val overlap = safeIntersection(left.geometry, right.geometry, dimension) ?: continue
             val attrs = LinkedHashMap<String,String>()
@@ -197,7 +201,8 @@ src = replace_method(src, "    fun union(a:GisLayer,b:GisLayer):GisLayer {", uni
 identity = r'''    fun identity(input:GisLayer,overlay:GisLayer):GisLayer {
         require(input.crs==overlay.crs) { "Input layers must use the same CRS" }
         val dimension = minOf(layerDimension(input), layerDimension(overlay))
-        val overlayUnion = UnaryUnionOp.union(overlay.features.map { repairedForOverlay(it.geometry) })
+        val overlayDimension = layerDimension(overlay)
+        val overlayUnion = UnaryUnionOp.union(overlay.features.mapNotNull { geometryForDimension(it.geometry, overlayDimension)?.let { geometry -> repairedForOverlay(geometry) } })
         val out = mutableListOf<GisFeature>()
         for (left in input.features) {
             for (right in overlay.features) {
