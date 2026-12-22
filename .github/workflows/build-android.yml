@@ -587,7 +587,7 @@ jobs:
           python feature-patches/fix-ogr-geometrycollection-export.py
           python -m py_compile feature-patches/fix-ogr-geometrycollection-export.py
           python -m py_compile agis14/app/src/main/python/agis_runtime.py
-          grep -q '_normalize_export_collection' agis14/app/src/main/python/agis_runtime.py
+          grep -q '_agis_normalize_export_geojson' agis14/app/src/main/python/agis_runtime.py
           echo "GeometryCollections are normalized before GDAL VectorTranslate."
 
       - name: Set up JDK 17
