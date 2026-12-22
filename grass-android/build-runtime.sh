@@ -357,21 +357,28 @@ cp -a "$INSTALLED_PREFIX/." "$BUNDLE/opt/grass/"
 BUNDLE_GISBASE="$BUNDLE/opt/grass/lib/grass86"
 mkdir -p "$BUNDLE_GISBASE/lib" "$BUNDLE/opt/grass/share"
 
-# Include all Android-target shared libraries from the prefix. A few GDAL
-# dependencies are installed outside the prefix's top-level lib directory.
-shopt -s nullglob
+# Bundle the Android runtime shared libraries from the GDAL prefix's
+# canonical lib directory. Do not flatten nested plugin directories into this
+# directory: two different plugins may legitimately reuse a library basename.
 while IFS= read -r -d '' lib; do
   name="$(basename "$lib")"
   destination="$BUNDLE_GISBASE/lib/$name"
   if [[ -e "$destination" ]]; then
     if ! cmp -s "$lib" "$destination"; then
-      echo "Conflicting shared library name in GDAL prefix: $name" >&2
+      echo "Conflicting top-level GDAL runtime library: $lib -> $destination" >&2
       exit 1
     fi
   else
     cp -L --preserve=mode,timestamps "$lib" "$destination"
   fi
-done < <(find "$GDAL_PREFIX" \( -type f -o -type l \) -name '*.so*' -print0)
+done < <(find "$GDAL_PREFIX/lib" -maxdepth 1 \( -type f -o -type l \) -name '*.so*' -print0)
+
+# Preserve GDAL driver plugins in their own subdirectory instead of flattening
+# them into the core shared-library search path.
+if [[ -d "$GDAL_PREFIX/lib/gdalplugins" ]]; then
+  mkdir -p "$BUNDLE_GISBASE/lib/gdalplugins"
+  cp -a "$GDAL_PREFIX/lib/gdalplugins/." "$BUNDLE_GISBASE/lib/gdalplugins/"
+fi
 CXX_RUNTIME="$NDK_SYSROOT/usr/lib/aarch64-linux-android/libc++_shared.so"
 test -f "$CXX_RUNTIME"
 install -m 755 "$CXX_RUNTIME" "$BUNDLE_GISBASE/lib/libc++_shared.so"
@@ -412,6 +419,9 @@ export LD_LIBRARY_PATH="$GISBASE/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 export GDAL_DATA="$ROOT/share/gdal"
 export PROJ_DATA="$ROOT/share/proj"
 export PROJ_LIB="$PROJ_DATA"
+if [ -d "$GISBASE/lib/gdalplugins" ]; then
+  export GDAL_DRIVER_PATH="$GISBASE/lib/gdalplugins"
+fi
 export PYTHONPATH="$GISBASE/etc/python${PYTHONPATH:+:$PYTHONPATH}"
 EOF
 chmod 755 "$BUNDLE/runtime-env.sh"
@@ -435,7 +445,7 @@ for path in root.rglob("*"):
         pass
 if not native:
     raise SystemExit("No ELF binaries were staged")
-packaged = {p.name for p in libdir.glob("*.so*")}
+packaged = {p.name for p in libdir.rglob("*.so*")}
 system_dirs = [
     sysroot / "usr/lib/aarch64-linux-android",
     sysroot / "usr/lib/aarch64-linux-android/24",
