@@ -49,6 +49,14 @@ jobs:
           test -f agis14/app/build.gradle.kts
           echo "Building uploaded archive source: $(basename "$SOURCE_ROOT")"
 
+      - name: Preserve source archive for integration inspection
+        uses: actions/upload-artifact@v4
+        with:
+          name: agis-source-archive
+          path: aGIS_Build_1.zip
+          if-no-files-found: error
+          retention-days: 7
+
       - name: Inspect AOI imagery workflow before optimization
         shell: bash
         run: |
