@@ -335,7 +335,7 @@ main_text = MAIN.read_text(encoding="utf-8")
 main_text = main_text.replace("GRASS • ", "")
 main_text = main_text.replace("GRASS GIS 8.6", "Native processing")
 main_text = main_text.replace("GRASS", "native")
-main_text = "\\n".join(line for line in main_text.splitlines() if '"Focal Statistics" -> "method=average; size=3"' not in line) + "\\n"
+main_text = "\n".join(line for line in main_text.splitlines() if '"Focal Statistics" -> "method=average; size=3"' not in line) + "\n"
 main_text = main_text.replace('"Hydrology (native)"', '"Hydrology"')
 main_text = main_text.replace('"Terrain (native)"', '"Terrain"')
 main_text = main_text.replace('"Raster Analysis (native)"', '"Raster Analysis"')
