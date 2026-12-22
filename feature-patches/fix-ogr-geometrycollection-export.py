@@ -2,7 +2,7 @@ from pathlib import Path
 
 path = Path("agis14/app/src/main/python/agis_runtime.py")
 src = path.read_text(encoding="utf-8")
-anchor = '''    source_path = os.path.join(output_dir, "source.geojson")
+if "import math\\n" not in src and "import json\\n" in src:\n    src = src.replace("import json\\n", "import json\\nimport math\\n", 1)\nanchor = '''    source_path = os.path.join(output_dir, "source.geojson")
     with open(source_path, "w", encoding="utf-8") as f:
         f.write(geojson_text)
 '''
