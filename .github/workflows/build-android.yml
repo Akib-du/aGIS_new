@@ -714,8 +714,17 @@ jobs:
           grep -q 'OverlayNGRobust.overlay' agis14/app/src/main/java/com/agis/app/VectorAnalysis.kt
           grep -q 'sanitizeOverlayGeometry' agis14/app/src/main/java/com/agis/app/VectorAnalysis.kt
           grep -q 'allow_nan=False' agis14/app/src/main/python/agis_runtime.py
-          ! grep -q 'GRASS •' agis14/app/src/main/java/com/agis/app/MainActivity.kt
-          ! grep -q 'Hydrology (GRASS)' agis14/app/src/main/java/com/agis/app/MainActivity.kt
+          ! grep -qi 'GRASS' agis14/app/src/main/java/com/agis/app/MainActivity.kt
+          python - <<'PY'
+          from pathlib import Path
+          source = Path('agis14/app/src/main/java/com/agis/app/MainActivity.kt').read_text(encoding='utf-8')
+          expected = [('Hydrology', 'Fill'), ('Hydrology', 'Flow Direction'), ('Hydrology', 'Flow Accumulation'), ('Hydrology', 'Watershed'), ('Raster Analysis', 'Focal Statistics')]
+          for category, name in expected:
+              count = source.count(f'Triple(\"{category}\", \"{name}\",')
+              if count != 1:
+                  raise SystemExit(f'{category}/{name}: expected one catalogue entry, found {count}')
+          print('Consolidated catalogue contains one entry per shared tool.')
+          PY
           grep -q 'toolName in grassRasterTools' agis14/app/src/main/java/com/agis/app/MainActivity.kt
           echo "Robust finite-coordinate overlays, homogeneous OGR export, and consolidated user-facing tool catalogue validated."
 
