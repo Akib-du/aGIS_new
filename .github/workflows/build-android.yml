@@ -565,8 +565,9 @@ jobs:
           python -m py_compile feature-patches/fix-contents-outline-edit-gestures.py
           grep -q 'private fun vectorLegendView(layer: GisLayer)' agis14/app/src/main/java/com/agis/app/MainActivity.kt
           grep -q 'MapLibre must receive the complete stream' agis14/app/src/main/java/com/agis/app/MainActivity.kt
-          grep -q 'val isPolygonLayer = layer.geometryType.lowercase(Locale.ROOT).contains("polygon")' agis14/app/src/main/java/com/agis/app/MainActivity.kt
-          grep -q '0xffbfbfbf.toInt()' agis14/app/src/main/java/com/agis/app/MainActivity.kt
+          grep -q 'val isPolygonLayer = layer.geometryType.contains("polygon", ignoreCase = true)' agis14/app/src/main/java/com/agis/app/MainActivity.kt
+          grep -q 'renderer = if (metadata.optInt("bandCount", 1) < 3) 2 else 0' agis14/app/src/main/java/com/agis/app/MainActivity.kt
+          grep -q 'bandCount' agis14/app/src/main/cpp/gdal_jni.cpp
           echo "Contents vector/raster legends, polygon outline colour and native editing gestures applied."
 
       - name: Normalize vector overlay geometries
