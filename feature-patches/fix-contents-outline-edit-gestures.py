@@ -39,7 +39,7 @@ old = "        val lineColorExpression = vectorColorExpression(layer, sym.lineCo
 new = '''        val isPolygonLayer = layer.geometryType.contains("polygon", ignoreCase = true) ||
             layer.features.any { it.geometry is org.locationtech.jts.geom.Polygon ||
                 it.geometry is org.locationtech.jts.geom.MultiPolygon }
-        val lineColorExpression = if (isPolygonLayer) sym.outlineColor
+        val lineColorExpression = if (isPolygonLayer) Expression.color(Color.parseColor(sym.outlineColor))
             else vectorColorExpression(layer, sym.lineColor)'''
 src = replace_once(src, old, new, "Polygon outline renderer")
 
