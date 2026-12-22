@@ -1,0 +1,310 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+
+GRASS_VERSION="${GRASS_VERSION:-8.6.0}"
+ANDROID_API="${ANDROID_API:-24}"
+ABI="${ANDROID_ABI:-arm64-v8a}"
+JOBS="${BUILD_JOBS:-3}"
+: "${ANDROID_NDK_HOME:?ANDROID_NDK_HOME is required}"
+: "${GDAL_PREFIX:?GDAL_PREFIX is required}"
+: "${RUNNER_TEMP:?RUNNER_TEMP is required}"
+
+case "$ABI" in
+  arm64-v8a) NDK_TRIPLE=aarch64-linux-android ;;
+  *) echo "Unsupported ABI: $ABI" >&2; exit 2 ;;
+esac
+
+NDK_HOST=linux-x86_64
+NDK_BIN="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/$NDK_HOST/bin"
+NDK_SYSROOT="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/$NDK_HOST/sysroot"
+CC="$NDK_BIN/${NDK_TRIPLE}${ANDROID_API}-clang"
+CXX="$NDK_BIN/${NDK_TRIPLE}${ANDROID_API}-clang++"
+
+test -x "$CC"
+test -x "$CXX"
+test -f "$GDAL_PREFIX/include/gdal.h"
+test -f "$GDAL_PREFIX/include/proj.h"
+test -f "$GDAL_PREFIX/lib/libgdal.so"
+test -d "$GDAL_PREFIX/share/gdal"
+test -d "$GDAL_PREFIX/share/proj"
+
+echo "== Android toolchain =="
+"$CC" --version | head -n 1
+echo "NDK: $ANDROID_NDK_HOME"
+echo "API: $ANDROID_API | ABI: $ABI"
+echo "GDAL prefix: $GDAL_PREFIX"
+
+# GRASS requires SQLite for its default database driver. Build a target
+# SQLite library if the existing Android GDAL prefix does not provide one.
+SQLITE_LIB="$GDAL_PREFIX/lib/libsqlite3.so"
+if [[ ! -f "$GDAL_PREFIX/include/sqlite3.h" || ! -e "$SQLITE_LIB" ]]; then
+  echo "SQLite missing from GDAL prefix; building SQLite 3.50.4 for Android."
+  SQLITE_SRC="$RUNNER_TEMP/sqlite-src"
+  mkdir -p "$SQLITE_SRC"
+  curl --fail --location --retry 5 --retry-all-errors \
+    "https://sqlite.org/2025/sqlite-autoconf-3500400.tar.gz" \
+    -o "$RUNNER_TEMP/sqlite-autoconf-3500400.tar.gz"
+  tar -xzf "$RUNNER_TEMP/sqlite-autoconf-3500400.tar.gz" -C "$SQLITE_SRC"
+  SQLITE_DIR="$(find "$SQLITE_SRC" -mindepth 1 -maxdepth 1 -type d -name 'sqlite-autoconf-*' | head -n 1)"
+  test -n "$SQLITE_DIR"
+  (
+    cd "$SQLITE_DIR"
+    CC="$CC" CFLAGS="-O2 -fPIC" ./configure \
+      --host=aarch64-linux-android \
+      --prefix="$GDAL_PREFIX" \
+      --disable-static --enable-shared --disable-readline --disable-tcl
+    make -j"$JOBS"
+    make install
+  )
+fi
+test -f "$GDAL_PREFIX/include/sqlite3.h"
+test -e "$GDAL_PREFIX/lib/libsqlite3.so"
+
+find_config_dir() {
+  local filename="$1"
+  find "$GDAL_PREFIX" -type f -name "$filename" -print -quit | xargs -r dirname
+}
+
+GDAL_DIR="$(find_config_dir GDALConfig.cmake)"
+PROJ_DIR="$(find_config_dir PROJConfig.cmake)"
+GEOS_DIR="$(find_config_dir GEOSConfig.cmake)"
+if [[ -z "$GDAL_DIR" || -z "$PROJ_DIR" ]]; then
+  echo "Required CMake package config missing from Android prefix." >&2
+  echo "GDALConfig: ${GDAL_DIR:-NOT FOUND}" >&2
+  echo "PROJConfig: ${PROJ_DIR:-NOT FOUND}" >&2
+  find "$GDAL_PREFIX" -maxdepth 5 -type f \( -iname '*gdal*config*.cmake' -o -iname '*proj*config*.cmake' \) -print | head -80
+  exit 1
+fi
+
+GEOS_CONFIG="$(find "$GDAL_PREFIX" -type f -name geos-config -perm -u+x -print -quit)"
+export PATH="$GDAL_PREFIX/bin:$PATH"
+export PKG_CONFIG_PATH="$GDAL_PREFIX/lib/pkgconfig:$GDAL_PREFIX/share/pkgconfig"
+export PKG_CONFIG_LIBDIR="$PKG_CONFIG_PATH"
+
+SRC_DIR="$RUNNER_TEMP/grass-src"
+BUILD_DIR="$RUNNER_TEMP/grass-build"
+INSTALL_ROOT="$RUNNER_TEMP/grass-install"
+BUNDLE="$RUNNER_TEMP/grass-android-arm64"
+rm -rf "$SRC_DIR" "$BUILD_DIR" "$INSTALL_ROOT" "$BUNDLE"
+
+echo "== Fetching official GRASS source $GRASS_VERSION =="
+git clone --depth 1 --branch "$GRASS_VERSION" https://github.com/OSGeo/grass.git "$SRC_DIR"
+test -f "$SRC_DIR/CMakeLists.txt"
+
+echo "== Configuring GRASS for Android ARM64 =="
+CMAKE_ARGS=(
+  -S "$SRC_DIR"
+  -B "$BUILD_DIR"
+  -G Ninja
+  "-DCMAKE_TOOLCHAIN_FILE=$ANDROID_NDK_HOME/build/cmake/android.toolchain.cmake"
+  "-DANDROID_ABI=$ABI"
+  "-DANDROID_PLATFORM=$ANDROID_API"
+  "-DANDROID_STL=c++_shared"
+  "-DCMAKE_BUILD_TYPE=Release"
+  "-DCMAKE_INSTALL_PREFIX=/opt/grass"
+  "-DCMAKE_PREFIX_PATH=$GDAL_PREFIX"
+  "-DGDAL_DIR=$GDAL_DIR"
+  "-DPROJ_DIR=$PROJ_DIR"
+  "-DPROJ_ROOT=$GDAL_PREFIX"
+  "-DSQLite3_INCLUDE_DIR=$GDAL_PREFIX/include"
+  "-DSQLite3_LIBRARY=$GDAL_PREFIX/lib/libsqlite3.so"
+  "-DCMAKE_FIND_ROOT_PATH_MODE_PROGRAM=NEVER"
+  "-DCMAKE_FIND_ROOT_PATH_MODE_LIBRARY=ONLY"
+  "-DCMAKE_FIND_ROOT_PATH_MODE_INCLUDE=ONLY"
+  "-DCMAKE_FIND_ROOT_PATH_MODE_PACKAGE=ONLY"
+  "-DCMAKE_FIND_USE_PACKAGE_REGISTRY=OFF"
+  "-DCMAKE_FIND_USE_SYSTEM_PACKAGE_REGISTRY=OFF"
+  "-DWITH_X11=OFF"
+  "-DWITH_OPENGL=OFF"
+  "-DWITH_CAIRO=OFF"
+  "-DWITH_LIBPNG=OFF"
+  "-DWITH_SQLITE=ON"
+  "-DWITH_POSTGRES=OFF"
+  "-DWITH_MYSQL=OFF"
+  "-DWITH_ODBC=OFF"
+  "-DWITH_ZSTD=OFF"
+  "-DWITH_BZLIB=OFF"
+  "-DWITH_READLINE=OFF"
+  "-DWITH_FREETYPE=OFF"
+  "-DWITH_NLS=OFF"
+  "-DWITH_FFTW=OFF"
+  "-DWITH_CBLAS=OFF"
+  "-DWITH_LAPACKE=OFF"
+  "-DWITH_OPENMP=OFF"
+  "-DWITH_LIBSVM=OFF"
+  "-DWITH_TIFF=OFF"
+  "-DWITH_NETCDF=OFF"
+  "-DWITH_GEOS=ON"
+  "-DWITH_PDAL=OFF"
+  "-DWITH_LIBLAS=OFF"
+  "-DWITH_LARGEFILES=ON"
+  "-DWITH_DOCS=OFF"
+  "-DWITH_DOCS_SITE=OFF"
+  "-DWITH_GUI=OFF"
+)
+if [[ -n "$GEOS_DIR" ]]; then
+  CMAKE_ARGS+=("-DGEOS_DIR=$GEOS_DIR")
+elif [[ -n "$GEOS_CONFIG" ]]; then
+  CMAKE_ARGS+=("-DGEOS_CONFIG=$GEOS_CONFIG")
+fi
+
+cmake "${CMAKE_ARGS[@]}"
+echo "== Building GRASS native libraries and processing modules =="
+cmake --build "$BUILD_DIR" --parallel "$JOBS"
+
+echo "== Installing into a relocatable staging bundle =="
+mkdir -p "$INSTALL_ROOT"
+DESTDIR="$INSTALL_ROOT" cmake --install "$BUILD_DIR"
+
+INSTALLED_PREFIX="$INSTALL_ROOT/opt/grass"
+GISBASE="$INSTALLED_PREFIX/lib/grass86"
+if [[ ! -d "$GISBASE/bin" ]]; then
+  echo "Expected GISBASE not found: $GISBASE" >&2
+  find "$INSTALL_ROOT" -maxdepth 6 -type d -print | head -100
+  exit 1
+fi
+
+for module in r.mapcalc r.in.gdal v.in.ogr v.buffer g.version; do
+  if [[ ! -x "$GISBASE/bin/$module" ]]; then
+    echo "Required GRASS module missing after build: $module" >&2
+    exit 1
+  fi
+done
+
+mkdir -p "$BUNDLE/opt/grass"
+cp -a "$INSTALLED_PREFIX/." "$BUNDLE/opt/grass/"
+mkdir -p "$GISBASE/lib" "$BUNDLE/opt/grass/share"
+
+# Include the same Android-target GDAL/PROJ/GEOS/SQLite runtime libraries
+# used by aGIS, plus the NDK's shared C++ runtime.
+shopt -s nullglob
+for lib in "$GDAL_PREFIX"/lib/*.so "$GDAL_PREFIX"/lib/*.so.*; do
+  cp -a "$lib" "$GISBASE/lib/"
+done
+CXX_RUNTIME="$NDK_SYSROOT/usr/lib/aarch64-linux-android/libc++_shared.so"
+test -f "$CXX_RUNTIME"
+install -m 755 "$CXX_RUNTIME" "$GISBASE/lib/libc++_shared.so"
+
+cp -a "$GDAL_PREFIX/share/gdal" "$BUNDLE/opt/grass/share/gdal"
+cp -a "$GDAL_PREFIX/share/proj" "$BUNDLE/opt/grass/share/proj"
+
+cat > "$BUNDLE/README-ANDROID.txt" <<'EOF'
+GRASS GIS Android ARM64 Runtime
+Version: 8.6.0
+ABI: arm64-v8a
+Minimum Android API: 24
+
+This is a native processing runtime, not a standalone desktop GUI.
+GRASS GIS was cross-compiled for Android using the Android NDK and the
+Android ARM64 GDAL/PROJ prefix.
+
+Runtime root: opt/grass
+GISBASE: opt/grass/lib/grass86
+Native libraries: opt/grass/lib/grass86/lib
+GDAL data: opt/grass/share/gdal
+PROJ data: opt/grass/share/proj
+
+An Android host must extract this package to app-private storage, set
+GISBASE, LD_LIBRARY_PATH, GDAL_DATA, PROJ_DATA and PROJ_LIB to the
+extracted locations, and provide the app's Python 3.13 runtime for
+GRASS Python scripts. The launcher/resource paths must be relocated
+to the extraction directory by the host integration layer.
+EOF
+
+cat > "$BUNDLE/runtime-env.sh" <<'EOF'
+#!/system/bin/sh
+ROOT="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)/opt/grass"
+GISBASE="$ROOT/lib/grass86"
+export GISBASE
+export PATH="$GISBASE/bin:$GISBASE/scripts:$PATH"
+export LD_LIBRARY_PATH="$GISBASE/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+export GDAL_DATA="$ROOT/share/gdal"
+export PROJ_DATA="$ROOT/share/proj"
+export PROJ_LIB="$PROJ_DATA"
+export PYTHONPATH="$GISBASE/etc/python${PYTHONPATH:+:$PYTHONPATH}"
+EOF
+chmod 755 "$BUNDLE/runtime-env.sh"
+
+echo "== Native architecture and dependency audit =="
+python3 - "$BUNDLE" "$NDK_SYSROOT" <<'PY'
+import pathlib, re, subprocess, sys
+root = pathlib.Path(sys.argv[1])
+sysroot = pathlib.Path(sys.argv[2])
+gisbase = root / "opt/grass/lib/grass86"
+libdir = gisbase / "lib"
+native = []
+for path in root.rglob("*"):
+    if not path.is_file():
+        continue
+    try:
+        with path.open("rb") as stream:
+            if stream.read(4) == b"\x7fELF":
+                native.append(path)
+    except OSError:
+        pass
+if not native:
+    raise SystemExit("No ELF binaries were staged")
+packaged = {p.name for p in libdir.glob("*.so*")}
+system_dirs = [
+    sysroot / "usr/lib/aarch64-linux-android",
+    sysroot / "usr/lib/aarch64-linux-android/24",
+]
+system = set()
+for directory in system_dirs:
+    if directory.exists():
+        system.update(p.name for p in directory.glob("*.so*"))
+system.update({
+    "libc.so", "libm.so", "libdl.so", "liblog.so", "libandroid.so",
+    "libz.so", "libjnigraphics.so", "libEGL.so", "libGLESv1_CM.so",
+    "libGLESv2.so", "libGLESv3.so", "libvulkan.so", "libOpenSLES.so",
+    "libaaudio.so", "libnativewindow.so", "libsync.so"
+})
+missing = set()
+for binary in native:
+    header = subprocess.check_output(["readelf", "-h", str(binary)], text=True)
+    if "AArch64" not in header:
+        raise SystemExit(f"Wrong ELF architecture: {binary}")
+    dynamic = subprocess.check_output(["readelf", "-d", str(binary)], text=True, stderr=subprocess.STDOUT)
+    for name in re.findall(r"Shared library: \[(.*?)\]", dynamic):
+        if name not in packaged and name not in system:
+            missing.add((str(binary.relative_to(root)), name))
+report = root / "native-dependency-report.txt"
+report.write_text(
+    f"ELF files checked: {len(native)}\n"
+    f"Packaged shared-library names: {len(packaged)}\n"
+    + "".join(f"MISSING: {binary} -> {dep}\n" for binary, dep in sorted(missing))
+)
+print(report.read_text())
+if missing:
+    raise SystemExit("Unresolved Android native dependencies found")
+for module in ("r.mapcalc", "r.in.gdal", "v.in.ogr", "v.buffer", "g.version"):
+    candidate = gisbase / "bin" / module
+    if not candidate.is_file():
+        raise SystemExit(f"Missing module in final bundle: {module}")
+print(f"Validated {len(native)} Android ARM64 ELF files and core GRASS modules.")
+PY
+
+cat > "$BUNDLE/build-manifest.txt" <<EOF
+GRASS_VERSION=$GRASS_VERSION
+ANDROID_ABI=$ABI
+ANDROID_API=$ANDROID_API
+GDAL_VERSION=$("$GDAL_PREFIX/bin/gdal-config" --version 2>/dev/null || echo "3.12.4")
+BUILD_TYPE=Release
+GUI=OFF
+DOCS=OFF
+SQLITE=ON
+GEOS=ON
+OPENMP=OFF
+EOF
+
+mkdir -p "$RUNNER_TEMP/grass-artifacts"
+tar --sort=name --owner=0 --group=0 --numeric-owner \
+  -czf "$RUNNER_TEMP/grass-artifacts/grass-$GRASS_VERSION-android-$ABI-api$ANDROID_API.tar.gz" \
+  -C "$BUNDLE" .
+cp "$BUNDLE/native-dependency-report.txt" "$RUNNER_TEMP/grass-artifacts/"
+cp "$BUNDLE/build-manifest.txt" "$RUNNER_TEMP/grass-artifacts/"
+sha256sum "$RUNNER_TEMP/grass-artifacts/"* > "$RUNNER_TEMP/grass-artifacts/SHA256SUMS"
+
+echo "== Build artifact summary =="
+du -h "$RUNNER_TEMP/grass-artifacts/"*
+find "$GISBASE/bin" -maxdepth 1 -type f -executable | wc -l | xargs echo "Installed executable/module count:"
