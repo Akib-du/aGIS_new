@@ -866,7 +866,7 @@ jobs:
 
       - name: Build debug APK
         working-directory: agis14
-        run: gradle --no-daemon --stacktrace -PagisVersionCode=$((3000 + GITHUB_RUN_NUMBER)) :app:assembleDebug
+        run: gradle --no-daemon --stacktrace -PagisVersionCode=$((3000 + GITHUB_RUN_NUMBER)) :app:testDebugUnitTest :app:assembleDebug
 
       - name: Validate packaged GDAL and Rasterio native dependencies
         shell: bash
