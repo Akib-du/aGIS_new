@@ -67,7 +67,6 @@ find_config_dir() {
 
 GDAL_DIR="$(find_config_dir GDALConfig.cmake)"
 PROJ_DIR="$(find "$GDAL_PREFIX" -type f \( -name PROJConfig.cmake -o -name proj-config.cmake \) -print -quit | xargs -r dirname)"
-GEOS_DIR="$(find_config_dir GEOSConfig.cmake)"
 if [[ -z "$GDAL_DIR" ]]; then
   echo "GDALConfig.cmake missing from Android prefix." >&2
   find "$GDAL_PREFIX" -maxdepth 5 -type f -iname '*gdal*config*.cmake' -print | head -80
@@ -77,7 +76,6 @@ if [[ -z "$PROJ_DIR" ]]; then
   echo "PROJ CMake config not found; using the verified Android headers and shared library."
 fi
 
-GEOS_CONFIG="$(find "$GDAL_PREFIX" -type f -name geos-config -perm -u+x -print -quit)"
 export PATH="$GDAL_PREFIX/bin:$PATH"
 export PKG_CONFIG_PATH="$GDAL_PREFIX/lib/pkgconfig:$GDAL_PREFIX/share/pkgconfig"
 export PKG_CONFIG_LIBDIR="$PKG_CONFIG_PATH"
@@ -144,14 +142,9 @@ CMAKE_ARGS=(
   "-DWITH_DOCS_SITE=OFF"
   "-DWITH_GUI=OFF"
 )
-if [[ -n "$GEOS_DIR" ]]; then
-  CMAKE_ARGS+=("-DGEOS_DIR=$GEOS_DIR")
-elif [[ -n "$GEOS_CONFIG" ]]; then
-  CMAKE_ARGS+=("-DGEOS_CONFIG=$GEOS_CONFIG")
-else
-  # The Android prefix already contains the GEOS C API required by GRASS.
-  CMAKE_ARGS+=("-DGEOS_INCLUDE_DIR=$GDAL_PREFIX/include" "-DGEOS_LIBRARY=$GDAL_PREFIX/lib/libgeos_c.so")
-fi
+# The prefix ships the GEOS C headers and library but not a CMake config
+# package, so bind the imported GEOS C target directly.
+CMAKE_ARGS+=("-DGEOS_INCLUDE_DIR=$GDAL_PREFIX/include" "-DGEOS_LIBRARY=$GDAL_PREFIX/lib/libgeos_c.so")
 
 cmake "${CMAKE_ARGS[@]}"
 echo "== Building GRASS native libraries and processing modules =="
