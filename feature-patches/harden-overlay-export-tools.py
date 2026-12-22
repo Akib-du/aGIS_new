@@ -315,7 +315,7 @@ grass_src = grass_src.replace('    ("Hydrology", "Flow Direction", "Create D8 fl
 grass_src = grass_src.replace('    ("Hydrology", "Flow Accumulation", "Calculate multiple-flow-direction contributing area with GRASS r.watershed."),\n', "")
 grass_src = grass_src.replace('    ("Hydrology", "Watershed", "Delineate exterior catchment basins using the GRASS MFD watershed algorithm."),\n', "")
 # Keep one Focal Statistics item: the standard catalog entry is the consolidated one.
-grass_src = grass_src.replace('    ("Raster Analysis", "Focal Statistics", "Run neighbourhood statistics: average, median, min, max, range, sum or standard deviation."),\n', '')
+grass_src = grass_src.replace('    ("Raster Analysis", "Focal Statistics", "Run GRASS neighbourhood statistics: average, median, min, max, range, sum or standard deviation."),\n', '')
 grass_src = grass_src.replace('toolName.startsWith("GRASS •")', 'toolName in grassRasterTools')
 grass_src = grass_src.replace('if (toolName.startsWith("GRASS •")) {', 'if (toolName in grassRasterTools) {')
 grass_src = grass_src.replace('"GRASS GIS 8.6 native ARM64 engine. Outputs preserve the input CRS. Fill sinks only when they are DEM artifacts; genuine wetlands/depressions may be meaningful."', '"Native hydrology and terrain engine. Outputs preserve the input CRS. Fill sinks only when they are DEM artifacts; genuine wetland depressions may be meaningful."')
