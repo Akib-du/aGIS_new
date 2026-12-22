@@ -66,14 +66,15 @@ find_config_dir() {
 }
 
 GDAL_DIR="$(find_config_dir GDALConfig.cmake)"
-PROJ_DIR="$(find_config_dir PROJConfig.cmake)"
+PROJ_DIR="$(find "$GDAL_PREFIX" -type f \( -name PROJConfig.cmake -o -name proj-config.cmake \) -print -quit | xargs -r dirname)"
 GEOS_DIR="$(find_config_dir GEOSConfig.cmake)"
-if [[ -z "$GDAL_DIR" || -z "$PROJ_DIR" ]]; then
-  echo "Required CMake package config missing from Android prefix." >&2
-  echo "GDALConfig: ${GDAL_DIR:-NOT FOUND}" >&2
-  echo "PROJConfig: ${PROJ_DIR:-NOT FOUND}" >&2
-  find "$GDAL_PREFIX" -maxdepth 5 -type f \( -iname '*gdal*config*.cmake' -o -iname '*proj*config*.cmake' \) -print | head -80
+if [[ -z "$GDAL_DIR" ]]; then
+  echo "GDALConfig.cmake missing from Android prefix." >&2
+  find "$GDAL_PREFIX" -maxdepth 5 -type f -iname '*gdal*config*.cmake' -print | head -80
   exit 1
+fi
+if [[ -z "$PROJ_DIR" ]]; then
+  echo "PROJ CMake config not found; using the verified Android headers and shared library."
 fi
 
 GEOS_CONFIG="$(find "$GDAL_PREFIX" -type f -name geos-config -perm -u+x -print -quit)"
@@ -104,8 +105,9 @@ CMAKE_ARGS=(
   "-DCMAKE_INSTALL_PREFIX=/opt/grass"
   "-DCMAKE_PREFIX_PATH=$GDAL_PREFIX"
   "-DGDAL_DIR=$GDAL_DIR"
-  "-DPROJ_DIR=$PROJ_DIR"
   "-DPROJ_ROOT=$GDAL_PREFIX"
+  "-DPROJ_INCLUDE_DIR=$GDAL_PREFIX/include"
+  "-DPROJ_LIBRARY=$GDAL_PREFIX/lib/libproj.so"
   "-DSQLite3_INCLUDE_DIR=$GDAL_PREFIX/include"
   "-DSQLite3_LIBRARY=$GDAL_PREFIX/lib/libsqlite3.so"
   "-DCMAKE_FIND_ROOT_PATH_MODE_PROGRAM=NEVER"
@@ -146,6 +148,9 @@ if [[ -n "$GEOS_DIR" ]]; then
   CMAKE_ARGS+=("-DGEOS_DIR=$GEOS_DIR")
 elif [[ -n "$GEOS_CONFIG" ]]; then
   CMAKE_ARGS+=("-DGEOS_CONFIG=$GEOS_CONFIG")
+else
+  # The Android prefix already contains the GEOS C API required by GRASS.
+  CMAKE_ARGS+=("-DGEOS_INCLUDE_DIR=$GDAL_PREFIX/include" "-DGEOS_LIBRARY=$GDAL_PREFIX/lib/libgeos_c.so")
 fi
 
 cmake "${CMAKE_ARGS[@]}"
@@ -176,12 +181,21 @@ cp -a "$INSTALLED_PREFIX/." "$BUNDLE/opt/grass/"
 BUNDLE_GISBASE="$BUNDLE/opt/grass/lib/grass86"
 mkdir -p "$BUNDLE_GISBASE/lib" "$BUNDLE/opt/grass/share"
 
-# Include the same Android-target GDAL/PROJ/GEOS/SQLite runtime libraries
-# used by aGIS, plus the NDK's shared C++ runtime.
+# Include all Android-target shared libraries from the prefix. A few GDAL
+# dependencies are installed outside the prefix's top-level lib directory.
 shopt -s nullglob
-for lib in "$GDAL_PREFIX"/lib/*.so "$GDAL_PREFIX"/lib/*.so.*; do
-  cp -a "$lib" "$BUNDLE_GISBASE/lib/"
-done
+while IFS= read -r -d '' lib; do
+  name="$(basename "$lib")"
+  destination="$BUNDLE_GISBASE/lib/$name"
+  if [[ -e "$destination" ]]; then
+    if ! cmp -s <(readlink -f "$lib") "$destination"; then
+      echo "Conflicting shared library name in GDAL prefix: $name" >&2
+      exit 1
+    fi
+  else
+    cp -L --preserve=mode,timestamps "$lib" "$destination"
+  fi
+done < <(find "$GDAL_PREFIX" \( -type f -o -type l \) -name '*.so*' -print0)
 CXX_RUNTIME="$NDK_SYSROOT/usr/lib/aarch64-linux-android/libc++_shared.so"
 test -f "$CXX_RUNTIME"
 install -m 755 "$CXX_RUNTIME" "$BUNDLE_GISBASE/lib/libc++_shared.so"
