@@ -61,8 +61,10 @@ helpers = r'''    // Overlay operations use a declared geometry dimension. JTS m
     }
 
     private fun safeIntersection(left: Geometry, right: Geometry, outputDimension: Int): Geometry? {
-        val a = repairedForOverlay(left)
-        val b = repairedForOverlay(right)
+        val leftDimension = leafGeometries(left).maxOfOrNull { it.dimension } ?: outputDimension
+        val rightDimension = leafGeometries(right).maxOfOrNull { it.dimension } ?: outputDimension
+        val a = geometryForDimension(left, leftDimension)?.let { repairedForOverlay(it) } ?: return null
+        val b = geometryForDimension(right, rightDimension)?.let { repairedForOverlay(it) } ?: return null
         val result = try {
             a.intersection(b)
         } catch (first: Exception) {
@@ -75,8 +77,10 @@ helpers = r'''    // Overlay operations use a declared geometry dimension. JTS m
     }
 
     private fun safeDifference(input: Geometry, mask: Geometry, outputDimension: Int): Geometry? {
-        val a = repairedForOverlay(input)
-        val b = repairedForOverlay(mask)
+        val inputDimension = leafGeometries(input).maxOfOrNull { it.dimension } ?: outputDimension
+        val maskDimension = leafGeometries(mask).maxOfOrNull { it.dimension } ?: outputDimension
+        val a = geometryForDimension(input, inputDimension)?.let { repairedForOverlay(it) } ?: return null
+        val b = geometryForDimension(mask, maskDimension)?.let { repairedForOverlay(it) } ?: return null
         val result = try {
             a.difference(b)
         } catch (first: Exception) {
