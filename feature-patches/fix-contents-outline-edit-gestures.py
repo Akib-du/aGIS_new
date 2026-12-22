@@ -19,7 +19,7 @@ if start < 0 or end < 0:
 touch = '''    private fun handleMapDrawingTouch(event: MotionEvent): Boolean {
         // Drawing vertices are added from the map click callback. Consuming
         // ACTION_DOWN/MOVE/UP here disables MapLibre pinch/rotate/pan gestures.
-        // Let all pointer sequences reach the map engine, including Cut Polygon
+        // MapLibre must receive the complete stream to recognize pinch, rotate and pan, including Cut Polygon
         // (which uses the Line sketch mode).
         val drawing = mode in setOf("Point", "MultiPoint", "Line", "Polygon")
         if (drawing) {
@@ -36,10 +36,10 @@ src = src[:start] + touch + src[end:]
 # 2) The LineLayer sits above FillLayer and was repainting polygon edges with
 # lineColor, hiding fillOutlineColor. Render polygon edges with outlineColor.
 old = "        val lineColorExpression = vectorColorExpression(layer, sym.lineColor)"
-new = '''        val polygonLayer = layer.geometryType.contains("polygon", ignoreCase = true) ||
+new = '''        val isPolygonLayer = layer.geometryType.contains("polygon", ignoreCase = true) ||
             layer.features.any { it.geometry is org.locationtech.jts.geom.Polygon ||
                 it.geometry is org.locationtech.jts.geom.MultiPolygon }
-        val lineColorExpression = if (polygonLayer) sym.outlineColor
+        val lineColorExpression = if (isPolygonLayer) sym.outlineColor
             else vectorColorExpression(layer, sym.lineColor)'''
 src = replace_once(src, old, new, "Polygon outline renderer")
 
@@ -50,8 +50,16 @@ if refresh_start < 0 or refresh_end < 0:
     raise SystemExit("Contents refresh method boundaries not found")
 refresh = src[refresh_start:refresh_end]
 anchor = '            if (token.startsWith("R:")) {'
-if refresh.count(anchor) != 1:
-    raise SystemExit("Expected one raster branch in refresh(); found " + str(refresh.count(anchor)))
+positions = []
+search_from = 0
+while True:
+    position = refresh.find(anchor, search_from)
+    if position < 0:
+        break
+    positions.append(position)
+    search_from = position + len(anchor)
+if len(positions) < 2:
+    raise SystemExit("Expected distinct raster row and legend branches in refresh(); found " + str(len(positions)))
 vector_row = '''            if (!token.startsWith("R:")) {
                 val vectorIndex = layers.indexOfFirst { it.id == id }
                 val vector = layers.getOrNull(vectorIndex)
@@ -62,7 +70,8 @@ vector_row = '''            if (!token.startsWith("R:")) {
                 }
             }
 '''
-refresh = refresh.replace(anchor, vector_row + anchor, 1)
+position = positions[-1]
+refresh = refresh[:position] + vector_row + refresh[position:]
 src = src[:refresh_start] + refresh + src[refresh_end:]
 
 method_anchor = "    private fun rasterLegendView(raster: GisRasterLayer): View {"
