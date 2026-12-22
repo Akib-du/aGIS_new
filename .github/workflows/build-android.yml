@@ -569,6 +569,26 @@ jobs:
           grep -q '0xffbfbfbf.toInt()' agis14/app/src/main/java/com/agis/app/MainActivity.kt
           echo "Contents vector/raster legends, polygon outline colour and native editing gestures applied."
 
+      - name: Normalize vector overlay geometries
+        shell: bash
+        run: |
+          set -euo pipefail
+          python feature-patches/fix-vector-overlay-geometry.py
+          python -m py_compile feature-patches/fix-vector-overlay-geometry.py
+          grep -q 'private fun layerDimension(layer: GisLayer)' agis14/app/src/main/java/com/agis/app/VectorAnalysis.kt
+          grep -q 'geometryType=outputType(dimension)' agis14/app/src/main/java/com/agis/app/VectorAnalysis.kt
+          echo "Intersect, Erase, Clip, Union and Identity now produce consistent geometry families."
+
+      - name: Normalize GeometryCollections before OGR export
+        shell: bash
+        run: |
+          set -euo pipefail
+          python feature-patches/fix-ogr-geometrycollection-export.py
+          python -m py_compile feature-patches/fix-ogr-geometrycollection-export.py
+          python -m py_compile agis14/app/src/main/python/agis_runtime.py
+          grep -q '_normalize_export_collection' agis14/app/src/main/python/agis_runtime.py
+          echo "GeometryCollections are normalized before GDAL VectorTranslate."
+
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
