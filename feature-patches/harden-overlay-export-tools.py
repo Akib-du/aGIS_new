@@ -192,17 +192,34 @@ GRASS_PATCH.write_text(grass_src, encoding="utf-8")
 
 # The build already applied the integration script, so update its generated UI too.
 main_text = MAIN.read_text(encoding="utf-8")
-# Convert dispatch before stripping visible branding. Otherwise the branded
-# prefix becomes empty and startsWith("") accidentally matches every tool.
+# Normalize dispatch checks before stripping the visible GRASS label. Keep the
+# app-facing catalogue unbranded while routing only the native tool set.
+main_text = re.sub(r'toolName\\.startsWith\\("GRASS •\\s*"\\)', "toolName in grassRasterTools", main_text)
 main_text = main_text.replace('toolName.startsWith("")', "toolName in grassRasterTools")
 main_text = main_text.replace("GRASS • ", "")
 main_text = main_text.replace("GRASS GIS 8.6", "Native processing")
 main_text = main_text.replace("GRASS", "native")
-main_text = main_text.replace('toolName.startsWith("GRASS •")', "toolName in grassRasterTools")
-main_text = "\n".join(line for line in main_text.splitlines() if '"Focal Statistics" -> "method=average; size=3"' not in line) + "\n"
+main_text = "\\n".join(line for line in main_text.splitlines() if '"Focal Statistics" -> "method=average; size=3"' not in line) + "\\n"
 main_text = main_text.replace('"Hydrology (native)"', '"Hydrology"')
 main_text = main_text.replace('"Terrain (native)"', '"Terrain"')
 main_text = main_text.replace('"Raster Analysis (native)"', '"Raster Analysis"')
+
+# Rewrite the condition immediately guarding the actual native engine call.
+# This is robust to harmless whitespace or label changes in the source archive.
+if "val grassRasterTools" not in main_text:
+    raise SystemExit("Native raster tool set is missing.")
+grass_call = "PythonEngine.grassTool("
+call_pos = main_text.find(grass_call)
+if call_pos < 0:
+    raise SystemExit("Native raster engine call is missing.")
+dispatch_match = re.search(r'if\\s*\\(([^)]*)\\)\\s*\\{\\s*$', main_text[:call_pos])
+if not dispatch_match:
+    raise SystemExit("Could not locate native raster execution dispatch.")
+main_text = (
+    main_text[:dispatch_match.start(1)]
+    + "toolName in grassRasterTools"
+    + main_text[dispatch_match.end(1):]
+)
 if "toolName in grassRasterTools" not in main_text:
     raise SystemExit("Native raster-tool dispatch was not generated.")
 if 'toolName.startsWith("")' in main_text:
