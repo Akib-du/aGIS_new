@@ -192,35 +192,38 @@ GRASS_PATCH.write_text(grass_src, encoding="utf-8")
 
 # The build already applied the integration script, so update its generated UI too.
 main_text = MAIN.read_text(encoding="utf-8")
-# Normalize dispatch checks before stripping the visible GRASS label. Keep the
-# app-facing catalogue unbranded while routing only the native tool set.
-main_text = re.sub(r'toolName\\.startsWith\\("GRASS •\\s*"\\)', "toolName in grassRasterTools", main_text)
+# Normalize engine conditions before stripping the visible GRASS label.
+main_text = main_text.replace('toolName.startsWith("GRASS •")', "toolName in grassRasterTools")
 main_text = main_text.replace('toolName.startsWith("")', "toolName in grassRasterTools")
 main_text = main_text.replace("GRASS • ", "")
 main_text = main_text.replace("GRASS GIS 8.6", "Native processing")
 main_text = main_text.replace("GRASS", "native")
-main_text = "\\n".join(line for line in main_text.splitlines() if '"Focal Statistics" -> "method=average; size=3"' not in line) + "\\n"
+main_text = "\n".join(line for line in main_text.splitlines() if '"Focal Statistics" -> "method=average; size=3"' not in line) + "\n"
 main_text = main_text.replace('"Hydrology (native)"', '"Hydrology"')
 main_text = main_text.replace('"Terrain (native)"', '"Terrain"')
 main_text = main_text.replace('"Raster Analysis (native)"', '"Raster Analysis"')
 
-# Rewrite the condition immediately guarding the actual native engine call.
-# This is robust to harmless whitespace or label changes in the source archive.
+# Rewrite the actual native engine dispatch based on the call site, avoiding
+# fragile string matching on the branded tool names.
 if "val grassRasterTools" not in main_text:
     raise SystemExit("Native raster tool set is missing.")
 grass_call = "PythonEngine.grassTool("
 call_pos = main_text.find(grass_call)
 if call_pos < 0:
     raise SystemExit("Native raster engine call is missing.")
-dispatch_match = re.search(r'if\\s*\\(([^)]*)\\)\\s*\\{\\s*$', main_text[:call_pos])
-if not dispatch_match:
+before_call = main_text[:call_pos]
+condition_start = before_call.rfind("if (")
+condition_end = before_call.find(") {", condition_start)
+if condition_start < 0 or condition_end < 0:
     raise SystemExit("Could not locate native raster execution dispatch.")
+if before_call[condition_end + 3:].strip():
+    raise SystemExit("Native raster execution dispatch is not adjacent to its engine call.")
 main_text = (
-    main_text[:dispatch_match.start(1)]
-    + "toolName in grassRasterTools"
-    + main_text[dispatch_match.end(1):]
+    main_text[:condition_start]
+    + "if (toolName in grassRasterTools) {"
+    + main_text[condition_end + 3:]
 )
-if "toolName in grassRasterTools" not in main_text:
+if "if (toolName in grassRasterTools) {" not in main_text:
     raise SystemExit("Native raster-tool dispatch was not generated.")
 if 'toolName.startsWith("")' in main_text:
     raise SystemExit("Empty-prefix dispatch would route unrelated tools to the native raster engine.")
