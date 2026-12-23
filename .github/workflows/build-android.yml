@@ -738,7 +738,7 @@ jobs:
           from pathlib import Path
           source = Path("agis14/app/src/main/java/com/agis/app/MainActivity.kt").read_text(encoding="utf-8")
           checks = {
-              "retained Activity state": "lastCustomNonConfigurationInstance as? MainActivityRetainedState",
+              "retained Activity state": "lastNonConfigurationInstance as? MainActivityRetainedState",
               "vector layers restored": "layers.addAll(retainedState.layers)",
               "raster layers restored": "rasters.addAll(retainedState.rasters)",
               "Contents order restored": "layerOrder.addAll(retainedState.layerOrder)",
