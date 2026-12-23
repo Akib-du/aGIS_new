@@ -192,6 +192,9 @@ GRASS_PATCH.write_text(grass_src, encoding="utf-8")
 
 # The build already applied the integration script, so update its generated UI too.
 main_text = MAIN.read_text(encoding="utf-8")
+# Convert dispatch before stripping visible branding. Otherwise the branded
+# prefix becomes empty and startsWith("") accidentally matches every tool.
+main_text = main_text.replace('toolName.startsWith("")', "toolName in grassRasterTools")
 main_text = main_text.replace("GRASS • ", "")
 main_text = main_text.replace("GRASS GIS 8.6", "Native processing")
 main_text = main_text.replace("GRASS", "native")
@@ -200,6 +203,10 @@ main_text = "\n".join(line for line in main_text.splitlines() if '"Focal Statist
 main_text = main_text.replace('"Hydrology (native)"', '"Hydrology"')
 main_text = main_text.replace('"Terrain (native)"', '"Terrain"')
 main_text = main_text.replace('"Raster Analysis (native)"', '"Raster Analysis"')
+if "toolName in grassRasterTools" not in main_text:
+    raise SystemExit("Native raster-tool dispatch was not generated.")
+if 'toolName.startsWith("")' in main_text:
+    raise SystemExit("Empty-prefix dispatch would route unrelated tools to the native raster engine.")
 duplicate_names = {"Fill", "Flow Direction", "Flow Accumulation", "Watershed", "Focal Statistics"}
 filtered_lines = []
 for line in main_text.splitlines():
