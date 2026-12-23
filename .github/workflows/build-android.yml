@@ -728,6 +728,33 @@ jobs:
           grep -q 'toolName in grassRasterTools' agis14/app/src/main/java/com/agis/app/MainActivity.kt
           echo "Robust finite-coordinate overlays, homogeneous OGR export, and consolidated user-facing tool catalogue validated."
 
+      - name: Retain layer Contents and map extent across rotation
+        shell: bash
+        run: |
+          set -euo pipefail
+          python feature-patches/retain-map-layers-across-rotation.py
+          python -m py_compile feature-patches/retain-map-layers-across-rotation.py
+          python - <<'PY'
+          from pathlib import Path
+          source = Path("agis14/app/src/main/java/com/agis/app/MainActivity.kt").read_text(encoding="utf-8")
+          checks = {
+              "retained Activity state": "lastCustomNonConfigurationInstance as? MainActivityRetainedState",
+              "vector layers restored": "layers.addAll(retainedState.layers)",
+              "raster layers restored": "rasters.addAll(retainedState.rasters)",
+              "Contents order restored": "layerOrder.addAll(retainedState.layerOrder)",
+              "configuration callback": "override fun onConfigurationChanged(newConfig: Configuration)",
+              "MapView camera state saved": "mapView.onSaveInstanceState(outState)",
+              "camera not reset on rotation": "restoredCameraPosition?.let { m.cameraPosition = it }",
+              "basemap restored": "basemapStyle(currentBasemap)",
+              "ribbon tab restored": "showRibbonTab(activeRibbonTab)",
+          }
+          missing = [label for label, marker in checks.items() if marker not in source]
+          if missing:
+              raise SystemExit("Rotation regression checks failed: " + ", ".join(missing))
+          print("Rotation regression checks passed: " + ", ".join(checks))
+          PY
+          echo "Layer Contents, raster/vector model state, and map camera rotation restoration applied."
+
       - name: Download saved Android NumPy wheel
         shell: bash
         run: |
