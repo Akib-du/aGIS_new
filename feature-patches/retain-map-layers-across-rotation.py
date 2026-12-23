@@ -6,7 +6,7 @@ from pathlib import Path
 MAIN = Path("agis14/app/src/main/java/com/agis/app/MainActivity.kt")
 source = MAIN.read_text(encoding="utf-8")
 
-if "override fun onRetainCustomNonConfigurationInstance()" in source:
+if "override fun onRetainNonConfigurationInstance()" in source:
     print("Rotation state retention patch already present.")
     raise SystemExit(0)
 
@@ -64,7 +64,7 @@ if "private var restoredCameraPosition: CameraPosition? = null" not in source:
         "camera restoration field",
     )
 
-restore_block = '''        val retainedState = lastCustomNonConfigurationInstance as? MainActivityRetainedState
+restore_block = '''        val retainedState = lastNonConfigurationInstance as? MainActivityRetainedState
         if (retainedState != null) {
             // Keep the same model instances so geometry, feature attributes,
             // raster previews, visibility, renderers and symbology survive rotation.
@@ -93,7 +93,7 @@ restore_block = '''        val retainedState = lastCustomNonConfigurationInstanc
             restoredCameraPosition = cameraPositionFromBundle(savedInstanceState)
         }
 '''
-if "val retainedState = lastCustomNonConfigurationInstance as? MainActivityRetainedState" not in source:
+if "val retainedState = lastNonConfigurationInstance as? MainActivityRetainedState" not in source:
     source = replace_once(
         source,
         "        super.onCreate(savedInstanceState)\n",
@@ -153,7 +153,7 @@ lifecycle_block = '''    private fun cameraPositionFromBundle(state: Bundle?): C
         }.getOrNull()
     }
 
-    override fun onRetainCustomNonConfigurationInstance(): Any {
+    override fun onRetainNonConfigurationInstance(): Any {
         return MainActivityRetainedState(
             layers = layers.toList(),
             rasters = rasters.toList(),
@@ -176,12 +176,14 @@ lifecycle_block = '''    private fun cameraPositionFromBundle(state: Bundle?): C
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         val camera = map?.cameraPosition ?: restoredCameraPosition
-        camera?.let {
-            outState.putDouble(AGIS_STATE_CAMERA_LAT, it.target.latitude)
-            outState.putDouble(AGIS_STATE_CAMERA_LON, it.target.longitude)
-            outState.putDouble(AGIS_STATE_CAMERA_ZOOM, it.zoom)
-            outState.putDouble(AGIS_STATE_CAMERA_BEARING, it.bearing)
-            outState.putDouble(AGIS_STATE_CAMERA_TILT, it.tilt)
+        camera?.let { position ->
+            position.target?.let { target ->
+                outState.putDouble(AGIS_STATE_CAMERA_LAT, target.latitude)
+                outState.putDouble(AGIS_STATE_CAMERA_LON, target.longitude)
+                outState.putDouble(AGIS_STATE_CAMERA_ZOOM, position.zoom)
+                outState.putDouble(AGIS_STATE_CAMERA_BEARING, position.bearing)
+                outState.putDouble(AGIS_STATE_CAMERA_TILT, position.tilt)
+            }
         }
         if (::mapView.isInitialized) mapView.onSaveInstanceState(outState)
     }
@@ -197,7 +199,7 @@ lifecycle_block = '''    private fun cameraPositionFromBundle(state: Bundle?): C
     }
 
 '''
-if "override fun onRetainCustomNonConfigurationInstance()" not in source:
+if "override fun onRetainNonConfigurationInstance()" not in source:
     source = replace_once(
         source,
         "    override fun onStart() { super.onStart(); mapView.onStart() }",
@@ -207,11 +209,11 @@ if "override fun onRetainCustomNonConfigurationInstance()" not in source:
 
 required = [
     "MainActivityRetainedState",
-    "lastCustomNonConfigurationInstance",
+    "lastNonConfigurationInstance",
     "layers.addAll(retainedState.layers)",
     "rasters.addAll(retainedState.rasters)",
     "layerOrder.addAll(retainedState.layerOrder)",
-    "override fun onRetainCustomNonConfigurationInstance()",
+    "override fun onRetainNonConfigurationInstance()",
     "mapView.onSaveInstanceState(outState)",
     "override fun onConfigurationChanged(newConfig: Configuration)",
     "basemapStyle(currentBasemap)",
