@@ -58,6 +58,12 @@ jobs:
           test -f agis14/app/build.gradle.kts
           echo "Building uploaded archive source: $(basename "$SOURCE_ROOT")"
 
+      - name: Inspect existing Getting Started and Help menu source
+        shell: bash
+        run: |
+          set -euo pipefail
+          python feature-patches/inspect-getting-started-menu.py
+
       - name: Preserve source archive for integration inspection
         uses: actions/upload-artifact@v4
         with:
