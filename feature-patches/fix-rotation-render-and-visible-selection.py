@@ -281,7 +281,7 @@ identify_patch = '''    private fun identify(point: LatLng) {
 identify_start = source.find("    private fun identify(point: LatLng) {")
 if identify_start < 0:
     raise SystemExit("identify method not found")
-identify_end = source.find("\\n    private fun selectFeatureAt", identify_start)
+identify_end = source.find("\n    private fun selectFeatureAt", identify_start)
 if identify_end < 0:
     raise SystemExit("selectFeatureAt boundary after identify not found")
 source = source[:identify_start] + identify_patch.rstrip() + source[identify_end:]
