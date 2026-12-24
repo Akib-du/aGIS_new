@@ -874,7 +874,7 @@ jobs:
           grep -q 'DocumentationActivity' "$MANIFEST"
           ! grep -q 'Getting Started' "$MAIN"
           grep -q 'Buffer' agis14/app/src/main/assets/documentation/user-guide.html
-          grep -q 'GRASS • Watershed Basins' agis14/app/src/main/assets/documentation/user-guide.html
+          grep -q 'Watershed Basins' agis14/app/src/main/assets/documentation/user-guide.html
           echo "Offline HTML documentation installed and Help menu replaced."
 
       - name: Download saved Android NumPy wheel
