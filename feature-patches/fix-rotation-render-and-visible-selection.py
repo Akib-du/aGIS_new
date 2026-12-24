@@ -312,9 +312,12 @@ source = source[:identify_start] + identify_patch.rstrip() + source[identify_end
 selection_start = source.find("    private fun selectFeatureAt(point: LatLng) {")
 if selection_start < 0:
     raise SystemExit("selectFeatureAt method not found")
-selection_end = source.find("\n    private fun placemarkMenu()", selection_start)
+selection_end = source.find("\n    private fun toggleNavigation()", selection_start)
 if selection_end < 0:
-    raise SystemExit("placemarkMenu boundary after selectFeatureAt not found")
+    # Compatibility with a source archive that does not include GPS navigation.
+    selection_end = source.find("\n    private fun placemarkMenu()", selection_start)
+if selection_end < 0:
+    raise SystemExit("Function boundary after selectFeatureAt not found; refusing to delete following methods.")
 selection_method = '''    private fun selectFeatureAt(point: LatLng) {
         val query = GeometryFactory().createPoint(Coordinate(point.longitude, point.latitude))
         val tolerance = (0.0002 * 2.0.pow(12.0 - (map?.cameraPosition?.zoom ?: 10.0))).coerceIn(0.00004, 0.02)
@@ -400,6 +403,10 @@ checks = {
     "selection follows Contents draw order": "val visibleStack = layerOrder.mapNotNull",
     "hidden selection highlight suppressed": "layers[selectedLayer].visible && validSelectedFeatureIndices.isNotEmpty()",
     "hidden layers excluded status": "No visible vector feature found",
+    "navigation start method preserved": "private fun startNavigation()",
+    "navigation stop method preserved": "private fun stopNavigation()",
+    "navigation readout preserved": "private fun updateNavigationReadout()",
+    "navigation camera follow preserved": "private fun followNavigationCamera()",
 }
 missing = [label for label, marker in checks.items() if marker not in source]
 if missing:
