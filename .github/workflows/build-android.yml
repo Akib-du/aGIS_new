@@ -831,6 +831,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          echo "===== GDAL JNI raster preview JSON block before Unique Values patch ====="
+          grep -n -C 7 'minValue' agis14/app/src/main/cpp/gdal_jni.cpp || true
+          grep -n -C 7 'bottomLeft' agis14/app/src/main/cpp/gdal_jni.cpp || true
+          echo "===== END GDAL JNI preview block ====="
           PATCH=feature-patches/add-raster-unique-values-renderer.py.gz.b64
           if base64 --decode "$PATCH" > "$RUNNER_TEMP/raster-unique-values.py.gz" 2>/dev/null && gzip -t "$RUNNER_TEMP/raster-unique-values.py.gz" 2>/dev/null; then
             gzip -dc "$RUNNER_TEMP/raster-unique-values.py.gz" > feature-patches/add-raster-unique-values-renderer.py
