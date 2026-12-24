@@ -86,7 +86,7 @@ if bottom_start >= 0:
 elif "root.addView(bottom)" in source:
     raise SystemExit("Bottom dock addView exists but its declaration could not be located")
 
-if "Triple(\\"▦\\", \\"Table\\") { showTable() }" not in source:
+if 'Triple("▦", "Table") { showTable() }' not in source:
     raise SystemExit("Functional View > Table ribbon command was unexpectedly removed")
 required_main = [
     "val sidebarScrollContent = LinearLayout(this).apply",
