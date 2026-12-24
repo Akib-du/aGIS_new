@@ -341,23 +341,19 @@ selection_method = '''    private fun selectFeatureAt(point: LatLng) {
 source = source[:selection_start] + selection_method + source[selection_end:]
 
 # A hidden layer cannot keep drawing its selected-feature highlight.
-render_start = source.find("    private fun render()")
-if render_start < 0:
-    raise SystemExit("render() method not found")
-selected_guard_start = source.find("selectedLayer in layers.indices", render_start)
-if selected_guard_start < 0:
-    raise SystemExit("selected-layer render guard not found")
-selected_guard_end = source.find(") {", selected_guard_start)
-if selected_guard_end < 0:
-    raise SystemExit("selected-layer render guard boundary not found")
-selected_guard = source[selected_guard_start:selected_guard_end]
-if "layers[selectedLayer].visible" not in selected_guard:
-    # Add the visibility gate immediately after the valid layer-index check.
-    source = source[:selected_guard_start] + source[selected_guard_start:].replace(
-        "selectedLayer in layers.indices",
-        "selectedLayer in layers.indices && layers[selectedLayer].visible",
-        1,
-    )
+# The earlier multi-select patch wraps selected rendering in this guard.
+old_selected_guard = "if (selectedLayer in layers.indices && validSelectedFeatureIndices.isNotEmpty()) {"
+new_selected_guard = "if (selectedLayer in layers.indices && layers[selectedLayer].visible && validSelectedFeatureIndices.isNotEmpty()) {"
+if old_selected_guard in source:
+    source = source.replace(old_selected_guard, new_selected_guard, 1)
+elif new_selected_guard not in source:
+    # Fallback for older source archives without multi-select's selected-index list.
+    old_single_guard = "if (selectedLayer in layers.indices && selectedFeature in layers[selectedLayer].features.indices) {"
+    new_single_guard = "if (selectedLayer in layers.indices && layers[selectedLayer].visible && selectedFeature in layers[selectedLayer].features.indices) {"
+    if old_single_guard in source:
+        source = source.replace(old_single_guard, new_single_guard, 1)
+    elif new_single_guard not in source:
+        raise SystemExit("Could not locate selected-feature render guard to apply visibility filter.")
 
 checks = {
     "rotation style rebuild": "activeMap.setStyle(Style.Builder().fromJson(basemapStyle(currentBasemap)))",
@@ -367,7 +363,7 @@ checks = {
     "selection checks visibility": "layers[it].visible",
     "Identify checks visibility": "val visibleIdentifyStack = layerOrder.asSequence()",
     "selection follows Contents draw order": "val visibleStack = layerOrder.mapNotNull",
-    "hidden selection highlight suppressed": "layers[selectedLayer].visible && selectedFeature",
+    "hidden selection highlight suppressed": "layers[selectedLayer].visible && validSelectedFeatureIndices.isNotEmpty()",
     "hidden layers excluded status": "No visible vector feature found",
 }
 missing = [label for label, marker in checks.items() if marker not in source]
