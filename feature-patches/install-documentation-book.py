@@ -158,7 +158,7 @@ for page in ("quick-start.html", "user-guide.html"):
         raise SystemExit(f"Documentation home is missing its {page} link")
 if 'href="user-guide.html#geoprocessing"' not in quick:
     raise SystemExit("Quick Start is missing its advanced geoprocessing cross-link")
-if "GRASS • Topographic Wetness Index (TWI)" not in guide or "Getis-Ord Gi*" not in guide:
+if "Topographic Wetness Index" not in guide or "Getis-Ord Gi*" not in guide or "Buffer" not in guide or "Intersect" not in guide:
     raise SystemExit("Advanced GIS documentation is missing expected tool coverage")
 
 print("Installed offline documentation books:")
