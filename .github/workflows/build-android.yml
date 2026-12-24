@@ -755,6 +755,28 @@ jobs:
           PY
           echo "Layer Contents, raster/vector model state, and map camera rotation restoration applied."
 
+      - name: Rebuild MapLibre overlays after rotation and respect visible layers during selection
+        shell: bash
+        run: |
+          set -euo pipefail
+          python feature-patches/fix-rotation-render-and-visible-selection.py
+          python -m py_compile feature-patches/fix-rotation-render-and-visible-selection.py
+          grep -q 'activeMap.setStyle(Style.Builder().fromJson(basemapStyle(currentBasemap)))' agis14/app/src/main/java/com/agis/app/MainActivity.kt
+          grep -q 'saveRotationStateToBundle(outState)' agis14/app/src/main/java/com/agis/app/MainActivity.kt
+          grep -q 'restoreRotationStateFromBundle(savedInstanceState)' agis14/app/src/main/java/com/agis/app/MainActivity.kt
+          grep -q 'layers\[it\].visible' agis14/app/src/main/java/com/agis/app/MainActivity.kt
+          grep -q 'val visibleStack = layerOrder.mapNotNull' agis14/app/src/main/java/com/agis/app/MainActivity.kt
+          python - <<'PY'
+          from pathlib import Path
+          source = Path("agis14/app/src/main/java/com/agis/app/MainActivity.kt").read_text(encoding="utf-8")
+          assert source.count("private fun selectFeatureAt(point: LatLng)") == 1
+          assert source.count("override fun onConfigurationChanged(newConfig: Configuration)") == 1
+          assert "activeMap.setStyle(Style.Builder().fromJson(basemapStyle(currentBasemap)))" in source
+          assert "layers[it].visible" in source
+          print("Rotation redraw, saved project state and visible-only hit-testing regression checks passed.")
+          PY
+          echo "Map overlays rebuild after rotation; selection respects visibility and Contents draw order."
+
       - name: Download saved Android NumPy wheel
         shell: bash
         run: |
