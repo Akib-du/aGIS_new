@@ -11,7 +11,7 @@ source = patch.read_text(encoding="utf-8")
 slashes = "\\" * 2
 old = '<< outH << ",' + slashes + '"minValue' + slashes + '":'
 new = (
-    '<< outH << ",' + slashes + '"bandCount' + slashes + '":'
+    '<< outH << ",' + slashes + '"bandCount' + slashes + '":"'
     + ' << bands << ",' + slashes + '"minValue' + slashes + '":'
 )
 count = source.count(old)
