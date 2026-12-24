@@ -813,6 +813,31 @@ jobs:
           PY
           echo "Sidebar scroll and rotation lifecycle patch applied."
 
+      - name: Add raster Unique Values renderer, discrete Contents legend and layer-named export
+        shell: bash
+        run: |
+          set -euo pipefail
+          base64 --decode feature-patches/add-raster-unique-values-renderer.py.gz.b64 | gzip -d > feature-patches/add-raster-unique-values-renderer.py
+          python -m py_compile feature-patches/add-raster-unique-values-renderer.py
+          python feature-patches/add-raster-unique-values-renderer.py
+          python -m py_compile agis14/app/src/main/python/agis_runtime.py
+          MAIN=agis14/app/src/main/java/com/agis/app/MainActivity.kt
+          MODEL=agis14/app/src/main/java/com/agis/app/GisModels.kt
+          CPP=agis14/app/src/main/cpp/gdal_jni.cpp
+          RUNTIME=agis14/app/src/main/python/agis_runtime.py
+          grep -q '"Unique Values"' "$MAIN"
+          grep -q 'Unique values • Band' "$MAIN"
+          grep -q 'runRasterJob(safeName, extensions\[format\], "$safeName.${extensions\[format\]}")' "$MAIN"
+          grep -q 'var uniqueValues: List<Double>' "$MODEL"
+          grep -q 'uniqueCountMap' "$CPP"
+          grep -q 'uniquePreviewMask' "$CPP"
+          grep -q 'elif effective_renderer == 4' "$RUNTIME"
+          grep -q 'np.searchsorted(category_values' "$RUNTIME"
+          grep -q '.put("uniqueValues"' feature-patches/fix-rotation-render-and-visible-selection.py
+          grep -q '.put("uniqueColors"' feature-patches/fix-rotation-render-and-visible-selection.py
+          grep -q '.put("uniqueCounts"' feature-patches/fix-rotation-render-and-visible-selection.py
+          echo "Unique Values renderer integrated: native category scan, discrete map preview/XYZ tiles, Contents legend, rotation persistence and layer-name exports."
+
       - name: Download saved Android NumPy wheel
         shell: bash
         run: |
