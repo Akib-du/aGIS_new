@@ -246,6 +246,38 @@ source = replace_once(
     "save the complete project snapshot during Activity recreation",
 )
 
+# Identify is also a map interaction: ignore invisible layers and follow
+# the same top-to-bottom stack order as the Contents panel.
+identify_patch = '''    private fun identify(point: LatLng) {
+        val query = GeometryFactory().createPoint(Coordinate(point.longitude, point.latitude))
+        syncLayerOrder()
+        val visibleIdentifyStack = layerOrder.asSequence()
+            .filter { it.startsWith("V:") }
+            .mapNotNull { token ->
+                val index = layers.indexOfFirst { it.id == token.substringAfter(':') }
+                layers.getOrNull(index)?.takeIf { it.visible }?.let { index to it }
+            }
+            .flatMap { (layerIndex, layer) ->
+                layer.features.mapIndexed { featureIndex, feature ->
+                    Triple(layerIndex, featureIndex, feature)
+                }.asSequence()
+            }
+        val hit = visibleIdentifyStack.firstOrNull { (_, _, feature) ->
+            runCatching { feature.geometry.distance(query) }.getOrDefault(Double.POSITIVE_INFINITY) < 0.001
+        }
+        if (hit == null) status.text = "No visible vector feature near \${point.latitude}, \${point.longitude}"
+        else {
+            val (layerIndex, featureIndex, feature) = hit
+            status.text = "\${layers[layerIndex].name} • \${feature.attributes}"
+            AlertDialog.Builder(this).setTitle("Identify result").setMessage(
+                "Layer: \${layers[layerIndex].name}\\nGeometry: \${feature.geometry.geometryType}\\nAttributes:\\n\${feature.attributes.entries.joinToString("\\n") { "\${it.key}: \${it.value}" }}"
+            )
+                .setPositiveButton("Edit") { _, _ -> active = layerIndex; selectedLayer = layerIndex; selectedFeature = featureIndex; editFeature(layerIndex, featureIndex) }
+                .setNegativeButton("Close", null).show()
+        }
+    }
+
+'''
 # Replace the legacy all-layers hit-test. The Contents stack is top-to-bottom,
 # so equal-distance hits prefer the visible layer drawn above the others.
 selection_start = source.find("    private fun selectFeatureAt(point: LatLng) {")
@@ -314,6 +346,7 @@ checks = {
     "file-backed project snapshot": "saveRotationStateToBundle(outState)",
     "restores vector and raster data": "restoreRotationStateFromBundle(savedInstanceState)",
     "selection checks visibility": "layers[it].visible",
+    "Identify checks visibility": "val visibleIdentifyStack = layerOrder.asSequence()",
     "selection follows Contents draw order": "val visibleStack = layerOrder.mapNotNull",
     "hidden selection highlight suppressed": "layers[selectedLayer].visible && selectedFeature",
     "hidden layers excluded status": "No visible vector feature found",
