@@ -838,6 +838,7 @@ jobs:
           PATCH=feature-patches/add-raster-unique-values-renderer.py.gz.b64
           if base64 --decode "$PATCH" > "$RUNNER_TEMP/raster-unique-values.py.gz" 2>/dev/null && gzip -t "$RUNNER_TEMP/raster-unique-values.py.gz" 2>/dev/null; then
             gzip -dc "$RUNNER_TEMP/raster-unique-values.py.gz" > feature-patches/add-raster-unique-values-renderer.py
+            python feature-patches/align-unique-raster-json-schema.py
             python -m py_compile feature-patches/add-raster-unique-values-renderer.py
             python feature-patches/add-raster-unique-values-renderer.py
             python -m py_compile agis14/app/src/main/python/agis_runtime.py
