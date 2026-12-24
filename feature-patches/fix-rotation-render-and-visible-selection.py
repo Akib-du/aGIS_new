@@ -91,6 +91,11 @@ if "private fun restoreRotationStateFromBundle(state: Bundle?)" not in source:
             active = root.optInt("active", loaded.activeLayer).coerceAtLeast(0)
             selectedLayer = root.optInt("selectedLayer", -1)
             selectedFeature = root.optInt("selectedFeature", -1)
+            selectedFeatureIndices.clear()
+            root.optJSONArray("selectedFeatureIndices")?.let { items ->
+                for (i in 0 until items.length()) selectedFeatureIndices.add(items.getInt(i))
+            }
+            multiSelectMode = root.optBoolean("multiSelectMode", selectedFeatureIndices.size > 1)
             currentBasemap = root.optString("currentBasemap", currentBasemap)
             currentProjectUri = root.optString("currentProjectUri").takeIf { it.isNotBlank() }?.let { Uri.parse(it) }
             mode = root.optString("mode").takeIf { it.isNotBlank() && it != "null" }
@@ -115,6 +120,12 @@ if "private fun restoreRotationStateFromBundle(state: Bundle?)" not in source:
                 selectedFeature !in layers.getOrNull(selectedLayer)?.features.orEmpty().indices) {
                 selectedLayer = -1
                 selectedFeature = -1
+                selectedFeatureIndices.clear()
+                multiSelectMode = false
+            } else {
+                selectedFeatureIndices.retainAll(layers[selectedLayer].features.indices.toSet())
+                if (selectedFeature !in selectedFeatureIndices) selectedFeature = selectedFeatureIndices.lastOrNull() ?: -1
+                if (selectedFeatureIndices.isEmpty()) multiSelectMode = false
             }
             if (active !in layers.indices && layers.isNotEmpty()) active = 0
             syncLayerOrder()
@@ -161,6 +172,8 @@ if "private fun restoreRotationStateFromBundle(state: Bundle?)" not in source:
                 .put("active", active)
                 .put("selectedLayer", selectedLayer)
                 .put("selectedFeature", selectedFeature)
+                .put("selectedFeatureIndices", org.json.JSONArray().also { items -> selectedFeatureIndices.forEach { items.put(it) } })
+                .put("multiSelectMode", multiSelectMode)
                 .put("currentBasemap", currentBasemap)
                 .put("currentProjectUri", currentProjectUri?.toString() ?: "")
                 .put("mode", mode ?: "")
@@ -272,7 +285,15 @@ identify_patch = '''    private fun identify(point: LatLng) {
             AlertDialog.Builder(this).setTitle("Identify result").setMessage(
                 "Layer: ${layers[layerIndex].name}\\nGeometry: ${feature.geometry.geometryType}\\nAttributes:\\n${feature.attributes.entries.joinToString("\\n") { "${it.key}: ${it.value}" }}"
             )
-                .setPositiveButton("Edit") { _, _ -> active = layerIndex; selectedLayer = layerIndex; selectedFeature = featureIndex; editFeature(layerIndex, featureIndex) }
+                .setPositiveButton("Edit") { _, _ ->
+                    active = layerIndex
+                    selectedLayer = layerIndex
+                    selectedFeature = featureIndex
+                    selectedFeatureIndices.clear()
+                    selectedFeatureIndices.add(featureIndex)
+                    multiSelectMode = false
+                    editFeature(layerIndex, featureIndex)
+                }
                 .setNegativeButton("Close", null).show()
         }
     }
@@ -330,10 +351,21 @@ selection_method = '''    private fun selectFeatureAt(point: LatLng) {
             status.text = "No visible vector feature found near the tapped location"
             return
         }
-        selectedLayer = chosen.first
-        selectedFeature = chosen.second
+        val hitLayer = chosen.first
+        val hitFeature = chosen.second
+        if (multiSelectMode && selectedLayer == hitLayer) {
+            if (!selectedFeatureIndices.add(hitFeature)) selectedFeatureIndices.remove(hitFeature)
+        } else {
+            selectedFeatureIndices.clear()
+            selectedFeatureIndices.add(hitFeature)
+            multiSelectMode = false
+        }
+        selectedLayer = hitLayer
         active = selectedLayer
-        status.text = "Selected ${layers[selectedLayer].name} • feature ${selectedFeature + 1}"
+        selectedFeature = if (hitFeature in selectedFeatureIndices) hitFeature else selectedFeatureIndices.lastOrNull() ?: -1
+        status.text = if (selectedFeature < 0) "No features selected"
+            else if (multiSelectMode) "Multi-select • ${selectedFeatureIndices.size} selected"
+            else "Selected ${layers[selectedLayer].name} • feature ${selectedFeature + 1}"
         mode = if (editSessionActive) "Select" else null
         render()
     }
@@ -361,6 +393,9 @@ checks = {
     "file-backed project snapshot": "saveRotationStateToBundle(outState)",
     "restores vector and raster data": "restoreRotationStateFromBundle(savedInstanceState)",
     "selection checks visibility": "layers[it].visible",
+    "multi-select map state synchronized": "selectedFeatureIndices.add(hitFeature)",
+    "Identify selection sync": "selectedFeatureIndices.add(featureIndex)",
+    "multi-select survives saved state": "selectedFeatureIndices.forEach { items.put(it) }",
     "Identify checks visibility": "val visibleIdentifyStack = layerOrder.asSequence()",
     "selection follows Contents draw order": "val visibleStack = layerOrder.mapNotNull",
     "hidden selection highlight suppressed": "layers[selectedLayer].visible && validSelectedFeatureIndices.isNotEmpty()",
