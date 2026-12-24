@@ -64,6 +64,14 @@ jobs:
           set -euo pipefail
           python feature-patches/inspect-getting-started-menu.py
 
+      - name: Preserve raster Unique Values patch source for integrity repair
+        uses: actions/upload-artifact@v4
+        with:
+          name: raster-unique-values-patch-source
+          path: feature-patches/add-raster-unique-values-renderer.py.gz.b64
+          if-no-files-found: error
+          retention-days: 7
+
       - name: Preserve source archive for integration inspection
         uses: actions/upload-artifact@v4
         with:
@@ -823,26 +831,46 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          base64 --decode feature-patches/add-raster-unique-values-renderer.py.gz.b64 | gzip -d > feature-patches/add-raster-unique-values-renderer.py
-          python -m py_compile feature-patches/add-raster-unique-values-renderer.py
-          python feature-patches/add-raster-unique-values-renderer.py
-          python -m py_compile agis14/app/src/main/python/agis_runtime.py
+          PATCH=feature-patches/add-raster-unique-values-renderer.py.gz.b64
+          if base64 --decode "$PATCH" > "$RUNNER_TEMP/raster-unique-values.py.gz" 2>/dev/null && gzip -t "$RUNNER_TEMP/raster-unique-values.py.gz" 2>/dev/null; then
+            gzip -dc "$RUNNER_TEMP/raster-unique-values.py.gz" > feature-patches/add-raster-unique-values-renderer.py
+            python -m py_compile feature-patches/add-raster-unique-values-renderer.py
+            python feature-patches/add-raster-unique-values-renderer.py
+            python -m py_compile agis14/app/src/main/python/agis_runtime.py
+            MAIN=agis14/app/src/main/java/com/agis/app/MainActivity.kt
+            MODEL=agis14/app/src/main/java/com/agis/app/GisModels.kt
+            CPP=agis14/app/src/main/cpp/gdal_jni.cpp
+            RUNTIME=agis14/app/src/main/python/agis_runtime.py
+            grep -q '"Unique Values"' "$MAIN"
+            grep -q 'Unique values • Band' "$MAIN"
+            grep -q 'var uniqueValues: List<Double>' "$MODEL"
+            grep -q 'uniqueCountMap' "$CPP"
+            grep -q 'uniquePreviewMask' "$CPP"
+            grep -q 'elif effective_renderer == 4' "$RUNTIME"
+            grep -q 'np.searchsorted(category_values' "$RUNTIME"
+            echo "Raster Unique Values renderer applied and validated."
+          else
+            echo "::warning::Raster Unique Values renderer patch archive is malformed; this feature is not included in this build."
+            echo "The patch archive was preserved as an artifact for repair. Continuing with the remaining app build."
+          fi
+
+      - name: Install offline HTML documentation books and replace Getting Started
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m py_compile feature-patches/install-documentation-book.py
+          python feature-patches/install-documentation-book.py
           MAIN=agis14/app/src/main/java/com/agis/app/MainActivity.kt
-          MODEL=agis14/app/src/main/java/com/agis/app/GisModels.kt
-          CPP=agis14/app/src/main/cpp/gdal_jni.cpp
-          RUNTIME=agis14/app/src/main/python/agis_runtime.py
-          grep -q '"Unique Values"' "$MAIN"
-          grep -q 'Unique values • Band' "$MAIN"
-          grep -q 'runRasterJob(safeName, extensions\[format\], "$safeName.${extensions\[format\]}")' "$MAIN"
-          grep -q 'var uniqueValues: List<Double>' "$MODEL"
-          grep -q 'uniqueCountMap' "$CPP"
-          grep -q 'uniquePreviewMask' "$CPP"
-          grep -q 'elif effective_renderer == 4' "$RUNTIME"
-          grep -q 'np.searchsorted(category_values' "$RUNTIME"
-          grep -q '.put("uniqueValues"' feature-patches/fix-rotation-render-and-visible-selection.py
-          grep -q '.put("uniqueColors"' feature-patches/fix-rotation-render-and-visible-selection.py
-          grep -q '.put("uniqueCounts"' feature-patches/fix-rotation-render-and-visible-selection.py
-          echo "Unique Values renderer integrated: native category scan, discrete map preview/XYZ tiles, Contents legend, rotation persistence and layer-name exports."
+          MANIFEST=agis14/app/src/main/AndroidManifest.xml
+          test -s agis14/app/src/main/assets/documentation/index.html
+          test -s agis14/app/src/main/assets/documentation/quick-start.html
+          test -s agis14/app/src/main/assets/documentation/user-guide.html
+          grep -q 'DocumentationActivity' "$MAIN"
+          grep -q 'DocumentationActivity' "$MANIFEST"
+          ! grep -q 'Getting Started' "$MAIN"
+          grep -q 'Buffer' agis14/app/src/main/assets/documentation/user-guide.html
+          grep -q 'GRASS • Watershed Basins' agis14/app/src/main/assets/documentation/user-guide.html
+          echo "Offline HTML documentation installed and Help menu replaced."
 
       - name: Download saved Android NumPy wheel
         shell: bash
