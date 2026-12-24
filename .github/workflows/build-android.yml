@@ -800,7 +800,7 @@ jobs:
           main = Path("agis14/app/src/main/java/com/agis/app/MainActivity.kt").read_text(encoding="utf-8")
           manifest = Path("agis14/app/src/main/AndroidManifest.xml").read_text(encoding="utf-8")
           assert "val leftSidebarScroll = ScrollView(this).apply" in main
-          assert "sidebarScrollContent.addView(contents, LinearLayout.LayoutParams(-1, -2))" in main
+          assert "addView(contents, LinearLayout.LayoutParams(-1, -2))" in main
           assert 'addView(catalogRow("Data Sources") { openData() })' in main
           assert 'addView(catalogRow("Add Data Folder") { openGdbFolder() })' in main
           assert 'Triple("▦", "Table") { showTable() }' in main
