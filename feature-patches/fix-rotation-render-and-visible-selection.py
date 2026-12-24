@@ -81,7 +81,16 @@ if "private fun restoreRotationStateFromBundle(state: Bundle?)" not in source:
                     renderMaxDimension = item.optInt("renderMaxDimension", 4096),
                     baseDisplayZoom = number("baseDisplayZoom"),
                     isRenderingHigherResolution = false,
-                    customColorRamp = customRamp
+                    customColorRamp = customRamp,
+                    uniqueValues = (item.optJSONArray("uniqueValues") ?: org.json.JSONArray()).let { values ->
+                        (0 until values.length()).map { values.getDouble(it) }
+                    },
+                    uniqueColors = (item.optJSONArray("uniqueColors") ?: org.json.JSONArray()).let { colors ->
+                        (0 until colors.length()).map { colors.getString(it) }
+                    },
+                    uniqueCounts = (item.optJSONArray("uniqueCounts") ?: org.json.JSONArray()).let { counts ->
+                        (0 until counts.length()).map { counts.getLong(it) }
+                    }
                 ))
             }
             layerOrder.clear()
@@ -163,6 +172,9 @@ if "private fun restoreRotationStateFromBundle(state: Bundle?)" not in source:
                     .put("renderMaxDimension", raster.renderMaxDimension)
                     .put("baseDisplayZoom", if (raster.baseDisplayZoom.isFinite()) raster.baseDisplayZoom else JSONObject.NULL)
                     .put("customColorRamp", org.json.JSONArray().also { colors -> raster.customColorRamp.forEach { colors.put(it) } })
+                .put("uniqueValues", org.json.JSONArray().also { values -> raster.uniqueValues.forEach { values.put(it) } })
+                .put("uniqueColors", org.json.JSONArray().also { colors -> raster.uniqueColors.forEach { colors.put(it) } })
+                .put("uniqueCounts", org.json.JSONArray().also { counts -> raster.uniqueCounts.forEach { counts.put(it) } })
                 )
             }
             val root = JSONObject()
