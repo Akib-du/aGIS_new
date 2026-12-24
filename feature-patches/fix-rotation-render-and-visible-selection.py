@@ -341,12 +341,23 @@ selection_method = '''    private fun selectFeatureAt(point: LatLng) {
 source = source[:selection_start] + selection_method + source[selection_end:]
 
 # A hidden layer cannot keep drawing its selected-feature highlight.
-source = replace_once(
-    source,
-    "if (selectedLayer in layers.indices && selectedFeature in layers[selectedLayer].features.indices) {",
-    "if (selectedLayer in layers.indices && layers[selectedLayer].visible && selectedFeature in layers[selectedLayer].features.indices) {",
-    "hide selection highlight when selected layer is hidden",
-)
+render_start = source.find("    private fun render()")
+if render_start < 0:
+    raise SystemExit("render() method not found")
+selected_guard_start = source.find("selectedLayer in layers.indices", render_start)
+if selected_guard_start < 0:
+    raise SystemExit("selected-layer render guard not found")
+selected_guard_end = source.find(") {", selected_guard_start)
+if selected_guard_end < 0:
+    raise SystemExit("selected-layer render guard boundary not found")
+selected_guard = source[selected_guard_start:selected_guard_end]
+if "layers[selectedLayer].visible" not in selected_guard:
+    # Add the visibility gate immediately after the valid layer-index check.
+    source = source[:selected_guard_start] + source[selected_guard_start:].replace(
+        "selectedLayer in layers.indices",
+        "selectedLayer in layers.indices && layers[selectedLayer].visible",
+        1,
+    )
 
 checks = {
     "rotation style rebuild": "activeMap.setStyle(Style.Builder().fromJson(basemapStyle(currentBasemap)))",
