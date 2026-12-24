@@ -11,7 +11,7 @@ source = patch.read_text(encoding="utf-8")
 slashes = "\\" * 2
 old = '<< outH << ",' + slashes + '"minValue' + slashes + '":'
 new = (
-    '<< outH << ",' + slashes + '"bandCount' + slashes + '": << bands << "'
+    '<< outH << ",' + slashes + '"bandCount' + slashes + '": << bands << ",'
     + slashes + '"minValue' + slashes + '":'
 )
 count = source.count(old)
@@ -21,7 +21,7 @@ if count != 2:
     )
 
 source = source.replace(old, new)
-if source.count('"bandCount') < 2 or source.count('<< bands <<') != 2:
+if source.count('bandCount') < 2 or source.count('<< bands <<') != 2:
     raise SystemExit("Unique Values patch JSON adapter did not preserve bandCount in both JSON blocks")
 
 patch.write_text(source, encoding="utf-8")
