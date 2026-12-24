@@ -765,6 +765,7 @@ jobs:
           grep -q 'saveRotationStateToBundle(outState)' agis14/app/src/main/java/com/agis/app/MainActivity.kt
           grep -q 'restoreRotationStateFromBundle(savedInstanceState)' agis14/app/src/main/java/com/agis/app/MainActivity.kt
           grep -q 'layers\[it\].visible' agis14/app/src/main/java/com/agis/app/MainActivity.kt
+          grep -q 'val visibleIdentifyStack = layerOrder.asSequence()' agis14/app/src/main/java/com/agis/app/MainActivity.kt
           grep -q 'val visibleStack = layerOrder.mapNotNull' agis14/app/src/main/java/com/agis/app/MainActivity.kt
           grep -q 'layers\[selectedLayer\].visible && selectedFeature' agis14/app/src/main/java/com/agis/app/MainActivity.kt
           python - <<'PY'
