@@ -300,6 +300,14 @@ selection_method = '''    private fun selectFeatureAt(point: LatLng) {
 '''
 source = source[:selection_start] + selection_method + source[selection_end:]
 
+# A hidden layer cannot keep drawing its selected-feature highlight.
+source = replace_once(
+    source,
+    "if (selectedLayer in layers.indices && selectedFeature in layers[selectedLayer].features.indices) {",
+    "if (selectedLayer in layers.indices && layers[selectedLayer].visible && selectedFeature in layers[selectedLayer].features.indices) {",
+    "hide selection highlight when selected layer is hidden",
+)
+
 checks = {
     "rotation style rebuild": "activeMap.setStyle(Style.Builder().fromJson(basemapStyle(currentBasemap)))",
     "rotation overlays re-render": "render()\n                    if (::contents.isInitialized) refresh()",
@@ -307,6 +315,7 @@ checks = {
     "restores vector and raster data": "restoreRotationStateFromBundle(savedInstanceState)",
     "selection checks visibility": "layers[it].visible",
     "selection follows Contents draw order": "val visibleStack = layerOrder.mapNotNull",
+    "hidden selection highlight suppressed": "layers[selectedLayer].visible && selectedFeature",
     "hidden layers excluded status": "No visible vector feature found",
 }
 missing = [label for label, marker in checks.items() if marker not in source]
