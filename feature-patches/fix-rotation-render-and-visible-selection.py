@@ -265,12 +265,12 @@ identify_patch = '''    private fun identify(point: LatLng) {
         val hit = visibleIdentifyStack.firstOrNull { (_, _, feature) ->
             runCatching { feature.geometry.distance(query) }.getOrDefault(Double.POSITIVE_INFINITY) < 0.001
         }
-        if (hit == null) status.text = "No visible vector feature near \${point.latitude}, \${point.longitude}"
+        if (hit == null) status.text = "No visible vector feature near ${point.latitude}, ${point.longitude}"
         else {
             val (layerIndex, featureIndex, feature) = hit
-            status.text = "\${layers[layerIndex].name} • \${feature.attributes}"
+            status.text = "${layers[layerIndex].name} • ${feature.attributes}"
             AlertDialog.Builder(this).setTitle("Identify result").setMessage(
-                "Layer: \${layers[layerIndex].name}\\nGeometry: \${feature.geometry.geometryType}\\nAttributes:\\n\${feature.attributes.entries.joinToString("\\n") { "\${it.key}: \${it.value}" }}"
+                "Layer: ${layers[layerIndex].name}\\nGeometry: ${feature.geometry.geometryType}\\nAttributes:\\n${feature.attributes.entries.joinToString("\\n") { "${it.key}: ${it.value}" }}"
             )
                 .setPositiveButton("Edit") { _, _ -> active = layerIndex; selectedLayer = layerIndex; selectedFeature = featureIndex; editFeature(layerIndex, featureIndex) }
                 .setNegativeButton("Close", null).show()
