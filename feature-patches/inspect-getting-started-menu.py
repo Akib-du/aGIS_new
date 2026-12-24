@@ -2,7 +2,7 @@ from pathlib import Path
 import re
 
 root = Path("agis14/app/src/main")
-terms = re.compile(r"getting\\s*started|Getting Started|Help|WebView|help menu|welcome", re.I)
+terms = re.compile(r"getting\s*started|Getting Started|Help|WebView|help menu|welcome", re.I)
 for path in sorted(root.rglob("*")):
     if not path.is_file() or path.suffix.lower() not in {".kt", ".java", ".xml", ".html"}:
         continue
