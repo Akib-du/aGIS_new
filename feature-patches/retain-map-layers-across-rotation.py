@@ -27,6 +27,8 @@ if "private data class MainActivityRetainedState(" not in source:
     val active: Int,
     val selectedLayer: Int,
     val selectedFeature: Int,
+    val selectedFeatureIndices: Set<Int>,
+    val multiSelectMode: Boolean,
     val currentBasemap: String,
     val currentProjectUri: Uri?,
     val mode: String?,
@@ -74,6 +76,9 @@ restore_block = '''        val retainedState = lastNonConfigurationInstance as? 
             active = retainedState.active.coerceAtLeast(0)
             selectedLayer = retainedState.selectedLayer
             selectedFeature = retainedState.selectedFeature
+            selectedFeatureIndices.clear()
+            selectedFeatureIndices.addAll(retainedState.selectedFeatureIndices)
+            multiSelectMode = retainedState.multiSelectMode
             currentBasemap = retainedState.currentBasemap
             currentProjectUri = retainedState.currentProjectUri
             mode = retainedState.mode
@@ -87,6 +92,12 @@ restore_block = '''        val retainedState = lastNonConfigurationInstance as? 
                 selectedFeature !in layers.getOrNull(selectedLayer)?.features.orEmpty().indices) {
                 selectedLayer = -1
                 selectedFeature = -1
+                selectedFeatureIndices.clear()
+                multiSelectMode = false
+            } else {
+                selectedFeatureIndices.retainAll(layers[selectedLayer].features.indices.toSet())
+                if (selectedFeature !in selectedFeatureIndices) selectedFeature = selectedFeatureIndices.lastOrNull() ?: -1
+                if (selectedFeatureIndices.isEmpty()) multiSelectMode = false
             }
             if (active !in layers.indices && layers.isNotEmpty()) active = 0
         } else {
@@ -161,6 +172,8 @@ lifecycle_block = '''    private fun cameraPositionFromBundle(state: Bundle?): C
             active = active,
             selectedLayer = selectedLayer,
             selectedFeature = selectedFeature,
+            selectedFeatureIndices = selectedFeatureIndices.toSet(),
+            multiSelectMode = multiSelectMode,
             currentBasemap = currentBasemap,
             currentProjectUri = currentProjectUri,
             mode = mode,
