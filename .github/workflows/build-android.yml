@@ -779,6 +779,40 @@ jobs:
           PY
           echo "Map overlays rebuild after rotation; selection respects visibility and Contents draw order."
 
+      - name: Remove bottom placeholder dock and make Contents scrollable with real orientation recreation
+        shell: bash
+        run: |
+          set -euo pipefail
+          python feature-patches/fix-orientation-sidebar-scroll-and-remove-bottom-dock.py
+          python -m py_compile feature-patches/fix-orientation-sidebar-scroll-and-remove-bottom-dock.py
+          MAIN=agis14/app/src/main/java/com/agis/app/MainActivity.kt
+          MANIFEST=agis14/app/src/main/AndroidManifest.xml
+          grep -q 'val leftSidebarScroll = ScrollView(this).apply' "$MAIN"
+          grep -q 'isVerticalScrollBarEnabled = true' "$MAIN"
+          grep -q 'addView(contents, LinearLayout.LayoutParams(-1, -2))' "$MAIN"
+          grep -q 'Triple("▦", "Table") { showTable() }' "$MAIN"
+          ! grep -q 'val bottom = LinearLayout(this).apply' "$MAIN"
+          ! grep -q 'root.addView(bottom)' "$MAIN"
+          ! grep -q 'android:screenOrientation' "$MANIFEST"
+          ! grep -q 'android:configChanges' "$MANIFEST"
+          python - <<'PY'
+          from pathlib import Path
+          main = Path("agis14/app/src/main/java/com/agis/app/MainActivity.kt").read_text(encoding="utf-8")
+          manifest = Path("agis14/app/src/main/AndroidManifest.xml").read_text(encoding="utf-8")
+          assert "val leftSidebarScroll = ScrollView(this).apply" in main
+          assert "sidebarScrollContent.addView(contents, LinearLayout.LayoutParams(-1, -2))" in main
+          assert 'addView(catalogRow("Data Sources") { openData() })' in main
+          assert 'addView(catalogRow("Add Data Folder") { openGdbFolder() })' in main
+          assert 'Triple("▦", "Table") { showTable() }' in main
+          assert "val bottom = LinearLayout(this).apply {" not in main
+          assert "root.addView(bottom)" not in main
+          activity = next(line for line in manifest.splitlines() if 'android:name=".MainActivity"' in line)
+          assert "screenOrientation" not in activity and "configChanges" not in activity
+          assert "override fun onRetainNonConfigurationInstance()" in main
+          print("Bottom dock removed; View > Table retained; Contents+Catalog scrolling and recreation-based orientation validated.")
+          PY
+          echo "Sidebar scroll and rotation lifecycle patch applied."
+
       - name: Download saved Android NumPy wheel
         shell: bash
         run: |
