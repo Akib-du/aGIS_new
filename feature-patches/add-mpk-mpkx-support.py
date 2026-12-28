@@ -123,6 +123,34 @@ if "private fun importMpkPackage(" not in main:
         methods + '    private fun importOgrDataset(path: String, display: String, sourceFormat: String = "",',
         "MPK importer methods")
 
+
+# Make the About panel identify the exact installed build.
+about_anchor = 'Triple("ⓘ", "About aGIS") { message("aGIS • A mobile GIS workspace for viewing, managing, analysing and exporting spatial data.") }'
+about_replacement = 'Triple("ⓘ", "About aGIS") { message("aGIS • Mobile GIS workspace\\\\nVersion: ${BuildConfig.VERSION_NAME}\\\\nBuild: ${BuildConfig.VERSION_CODE}\\\\nPackage: ${BuildConfig.APPLICATION_ID}\\\\n\\\\nViewing, managing, analysing and exporting spatial data.") }'
+if about_anchor in main:
+    main = main.replace(about_anchor, about_replacement, 1)
+elif "BuildConfig.VERSION_CODE" not in main:
+    raise SystemExit("About aGIS menu entry was not found; cannot add build identity")
+
+# Temporary project-only vector layers are valid edit targets. Keep them in
+# the session snapshot and make their temporary nature explicit in the model.
+begin_anchor = '''    private fun beginEditingSession() {
+        if (editSessionActive) return
+        if (layers.isEmpty()) { message("Load or create a vector layer before starting an edit session."); return }
+        editSessionSnapshot = projectSnapshot()'''
+begin_replacement = '''    private fun beginEditingSession() {
+        if (editSessionActive) return
+        if (layers.isEmpty()) { message("Load or create a vector layer before starting an edit session."); return }
+        if (active !in layers.indices) active = layers.lastIndex
+        layers.forEach { layer ->
+            if (layer.sourcePath.isBlank() && layer.sourceFormat.isBlank()) layer.sourceFormat = "Temporary"
+        }
+        editSessionSnapshot = projectSnapshot()'''
+if begin_anchor in main:
+    main = main.replace(begin_anchor, begin_replacement, 1)
+elif "Temporary" not in main[main.find("private fun beginEditingSession"):main.find("private fun confirmCancelEditing")]:
+    raise SystemExit("beginEditingSession anchor not found for temporary-layer support")
+
 mp.write_text(main, encoding="utf-8")
 gp.write_text(gradle, encoding="utf-8")
 
