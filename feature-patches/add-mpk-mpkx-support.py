@@ -132,26 +132,36 @@ if about_anchor in main:
 elif "BuildConfig.VERSION_CODE" not in main:
     raise SystemExit("About aGIS menu entry was not found; cannot add build identity")
 
-# Temporary project-only vector layers are valid edit targets. Keep them in
-# the session snapshot and make their temporary nature explicit in the model.
-begin_anchor = '''    private fun beginEditingSession() {
-        if (editSessionActive) return
-        if (layers.isEmpty()) { message("Load or create a vector layer before starting an edit session."); return }
-        editSessionSnapshot = projectSnapshot()'''
-begin_replacement = '''    private fun beginEditingSession() {
-        if (editSessionActive) return
-        if (layers.isEmpty()) { message("Load or create a vector layer before starting an edit session."); return }
-        if (active !in layers.indices) active = layers.lastIndex
+# Temporary project-only vector layers are valid edit targets. The source archive
+# has changed indentation/formatting over time, so anchor on the function and
+# its snapshot statement rather than matching a brittle multi-line block.
+import re
+fn = main.find("private fun beginEditingSession()")
+if fn < 0:
+    raise SystemExit("beginEditingSession function not found")
+snapshot = main.find("editSessionSnapshot = projectSnapshot()", fn, fn + 1600)
+if snapshot < 0:
+    raise SystemExit("beginEditingSession snapshot statement not found")
+prefix = main[fn:snapshot]
+if "sourceFormat = \"Temporary\"" not in prefix:
+    inject = """if (active !in layers.indices) active = layers.lastIndex
         layers.forEach { layer ->
-            if (layer.sourcePath.isBlank() && layer.sourceFormat.isBlank()) layer.sourceFormat = "Temporary"
+            if (layer.sourcePath.isBlank() && layer.sourceFormat.isBlank()) layer.sourceFormat = \"Temporary\"
         }
-        editSessionSnapshot = projectSnapshot()'''
-if begin_anchor in main:
-    main = main.replace(begin_anchor, begin_replacement, 1)
-elif "Temporary" not in main[main.find("private fun beginEditingSession"):main.find("private fun confirmCancelEditing")]:
-    raise SystemExit("beginEditingSession anchor not found for temporary-layer support")
+        """
+    main = main[:snapshot] + inject + main[snapshot:]
+
+# Add build identity in About. Kotlin string literals use single escaped
+# newline sequences, not literal backslash-n text.
+about_anchor = 'Triple("ⓘ", "About aGIS") { message("aGIS • A mobile GIS workspace for viewing, managing, analysing and exporting spatial data.") }'
+about_replacement = 'Triple("ⓘ", "About aGIS") { message("aGIS • Mobile GIS workspace\\nVersion: ${BuildConfig.VERSION_NAME}\\nBuild: ${BuildConfig.VERSION_CODE}\\nPackage: ${BuildConfig.APPLICATION_ID}\\n\\nViewing, managing, analysing and exporting spatial data.") }'
+if about_anchor in main:
+    main = main.replace(about_anchor, about_replacement, 1)
+elif "BuildConfig.VERSION_CODE" not in main:
+    raise SystemExit("About aGIS menu anchor not found")
 
 mp.write_text(main, encoding="utf-8")
+gp.write_text(gradle, encoding="utf-8")
 gp.write_text(gradle, encoding="utf-8")
 
 # Add original, hand-drawn GIS glyphs (not proprietary ArcGIS artwork).
