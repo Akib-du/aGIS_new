@@ -993,6 +993,18 @@ jobs:
               print(f"Validated Matplotlib {version} wheel: {len(extensions)} native modules, {wheel.stat().st_size:,} bytes")
           PY
 
+      - name: Enable temporary-layer editing and ArcGIS-inspired ribbon glyphs
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m py_compile feature-patches/fix-temporary-editing-and-ribbon-icons.py
+          python feature-patches/fix-temporary-editing-and-ribbon-icons.py
+          grep -q 'Save Edits' agis14/app/src/main/java/com/agis/app/MainActivity.kt
+          grep -q 'Discard Edits' agis14/app/src/main/java/com/agis/app/MainActivity.kt
+          grep -q 'sourceFormat = "Temporary"' agis14/app/src/main/java/com/agis/app/MainActivity.kt
+          test -s agis14/app/src/main/java/com/agis/app/RibbonGlyphDrawable.kt
+          echo "Temporary feature layers can be edited and saved as .agis projects; original ribbon glyphs installed."
+          
       - name: Set up Gradle 8.9
         uses: gradle/actions/setup-gradle@v6
         with:
