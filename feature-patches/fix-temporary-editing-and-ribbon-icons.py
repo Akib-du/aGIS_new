@@ -23,7 +23,7 @@ def replace_once(old: str, new: str, label: str) -> None:
         action_end = main.find("                ribbonPanel.addView(actions)", action_start)
         if min(show_start, edit_start, action_start, action_end) < 0:
             raise SystemExit("edit session ribbon action block not found after preceding patches")
-        main = main[:action_start] + new + "\\n" + main[action_end:]
+        main = main[:action_start] + new + "\n" + main[action_end:]
         return
     if count != 1:
         raise SystemExit(f"{label}: expected one source match, found {count}")
