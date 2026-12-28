@@ -23,7 +23,7 @@ permissions:
 concurrency:
   # Keep push and pull_request validation runs from cancelling each other.
   group: agis-android-arm64-build-${{ github.event_name }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   build-android:
