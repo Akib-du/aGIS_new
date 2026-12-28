@@ -1015,7 +1015,9 @@ jobs:
           grep -q 'extractSevenZipSafely' agis14/app/src/main/java/com/agis/app/MainActivity.kt
           grep -q 'commons-compress:1.27.1' agis14/app/app/build.gradle.kts 2>/dev/null || grep -q 'commons-compress:1.27.1' agis14/app/build.gradle.kts
           grep -q '"Zoom In"' agis14/app/src/main/java/com/agis/app/RibbonGlyphDrawable.kt
-          echo "MPK/MPKX signature detection, bounded 7z extraction, dataset discovery and GIS ribbon glyphs applied."
+          grep -q 'BuildConfig.VERSION_CODE' agis14/app/src/main/java/com/agis/app/MainActivity.kt
+          grep -q 'lower.endsWith(".mpk") || lower.endsWith(".mpkx")' agis14/app/src/main/java/com/agis/app/MainActivity.kt
+          echo "MPK/MPKX signature detection, bounded 7z extraction, temporary editing, build identity and GIS ribbon glyphs applied."
           
       - name: Set up Gradle 8.9
         uses: gradle/actions/setup-gradle@v6
