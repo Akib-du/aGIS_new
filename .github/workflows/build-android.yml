@@ -1004,6 +1004,18 @@ jobs:
           grep -q 'sourceFormat = "Temporary"' agis14/app/src/main/java/com/agis/app/MainActivity.kt
           test -s agis14/app/src/main/java/com/agis/app/RibbonGlyphDrawable.kt
           echo "Temporary feature layers can be edited and saved as .agis projects; original ribbon glyphs installed."
+
+      - name: Add universal ArcGIS MPK and MPKX package importer
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m py_compile feature-patches/add-mpk-mpkx-support.py
+          python feature-patches/add-mpk-mpkx-support.py
+          grep -q 'lower.endsWith(".mpk") || lower.endsWith(".mpkx")' agis14/app/src/main/java/com/agis/app/MainActivity.kt
+          grep -q 'extractSevenZipSafely' agis14/app/src/main/java/com/agis/app/MainActivity.kt
+          grep -q 'commons-compress:1.27.1' agis14/app/app/build.gradle.kts 2>/dev/null || grep -q 'commons-compress:1.27.1' agis14/app/build.gradle.kts
+          grep -q '"Zoom In"' agis14/app/src/main/java/com/agis/app/RibbonGlyphDrawable.kt
+          echo "MPK/MPKX signature detection, bounded 7z extraction, dataset discovery and GIS ribbon glyphs applied."
           
       - name: Set up Gradle 8.9
         uses: gradle/actions/setup-gradle@v6
