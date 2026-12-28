@@ -18,12 +18,12 @@ if "org.apache.commons:commons-compress" not in gradle:
         '    implementation("org.apache.commons:commons-compress:1.27.1")\n'
         '    implementation("org.tukaani:xz:1.10")', "7z dependencies")
 
-main = replace_once(main,
-    '                    lower.endsWith(".gpkg") -> runOnUiThread { importOgrDataset(local.absolutePath, name) }\n'
-    '                    lower.endsWith(".zip") -> {',
-    '                    lower.endsWith(".gpkg") -> runOnUiThread { importOgrDataset(local.absolutePath, name) }\n'
-    '                    lower.endsWith(".mpk") || lower.endsWith(".mpkx") -> importMpkPackage(local, uri, name)\n'
-    '                    lower.endsWith(".zip") -> {', "MPK import dispatch")
+dispatch = '                    lower.endsWith(".gpkg") -> runOnUiThread { importOgrDataset(local.absolutePath, name) }'
+if 'lower.endsWith(".mpk") || lower.endsWith(".mpkx")' not in main:
+    if main.count(dispatch) != 1:
+        raise SystemExit(f"MPK import dispatch anchor: expected one exact .gpkg branch, found {main.count(dispatch)}")
+    main = main.replace(dispatch, dispatch + '\n                    lower.endsWith(".mpk") || lower.endsWith(".mpkx") -> importMpkPackage(local, uri, name)', 1)
+
 
 methods = r'''    /** Signature-detected ArcGIS MPK/MPKX reader: ZIP or 7z container. */
     private fun importMpkPackage(archive: File, sourceUri: Uri, displayName: String) {
@@ -154,3 +154,10 @@ if glyph.is_file():
     glyph.write_text(g, encoding="utf-8")
 
 print("MPK/MPKX ZIP+7z importer and extended ArcGIS-inspired glyphs applied.")
+
+about_anchor = 'Triple("ⓘ", "About aGIS") { message("aGIS • A mobile GIS workspace for viewing, managing, analysing and exporting spatial data.") }'
+about_replacement = 'Triple("ⓘ", "About aGIS") { message("aGIS • A mobile GIS workspace\\\\nVersion: ${BuildConfig.VERSION_NAME}\\\\nBuild: ${BuildConfig.VERSION_CODE}\\\\nPackage: ${BuildConfig.APPLICATION_ID}\\\\n\\\\nA mobile GIS workspace for viewing, managing, analysing and exporting spatial data.") }'
+if about_anchor in main:
+    main = main.replace(about_anchor, about_replacement, 1)
+elif "BuildConfig.VERSION_CODE" not in main:
+    raise SystemExit("About aGIS menu anchor not found")
