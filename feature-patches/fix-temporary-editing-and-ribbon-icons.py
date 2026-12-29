@@ -14,6 +14,7 @@ main = main_path.read_text(encoding="utf-8")
 def replace_once(old: str, new: str, label: str) -> None:
     global main
     count = main.count(old)
+    print(f"[temporary-edit] {label}: source_matches={count}, replacement_present={new in main}", flush=True)
     if count == 0 and new in main:
         return
     if count == 0 and label == "edit session ribbon actions":
@@ -119,12 +120,12 @@ new_ribbon = '''    private fun ribbonTool(symbol: String, label: String, action
         ribbonPanel.addView(item)
     }
 '''
-# Restore text-symbol tiles only when the archive still has glyph-based tiles.
-# If the original symbol toolbar is already present, leave it untouched.
-if new_ribbon in main:
-    replace_once(new_ribbon, old_ribbon, "Restore original ribbon symbol icons")
-elif old_ribbon in main:
-    pass
+# The archive may contain either the original symbol toolbar or glyph tiles.
+# Convert glyph tiles back to the original text-symbol toolbar; otherwise do nothing.
+if old_ribbon in main:
+    replace_once(old_ribbon, new_ribbon, "Restore original ribbon symbol icons")
+elif new_ribbon in main:
+    print("[temporary-edit] original ribbon symbol icons already present; preserved", flush=True)
 else:
     raise SystemExit("ribbonTool implementation did not match either the glyph or original-symbol layout")
 
