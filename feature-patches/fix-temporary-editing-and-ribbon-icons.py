@@ -119,11 +119,11 @@ new_ribbon = '''    private fun ribbonTool(symbol: String, label: String, action
         ribbonPanel.addView(item)
     }
 '''
-# Restore the original text-symbol toolbar when the archive still has glyph tiles.
-# Some source archives already contain the original symbols; keep those unchanged.
-if old_ribbon in main:
-    replace_once(old_ribbon, new_ribbon, "Restore original ribbon symbol icons")
-elif new_ribbon in main:
+# Restore text-symbol tiles only when the archive still has glyph-based tiles.
+# If the original symbol toolbar is already present, leave it untouched.
+if new_ribbon in main:
+    replace_once(new_ribbon, old_ribbon, "Restore original ribbon symbol icons")
+elif old_ribbon in main:
     pass
 else:
     raise SystemExit("ribbonTool implementation did not match either the glyph or original-symbol layout")
