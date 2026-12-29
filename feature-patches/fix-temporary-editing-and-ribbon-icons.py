@@ -82,20 +82,6 @@ replace_once('''                    currentProjectUri = uri
 
 old_ribbon = '''    private fun ribbonTool(symbol: String, label: String, action: () -> Unit) {
         val item = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; setPadding(dp(7), dp(3), dp(7), dp(2))
-            background = rounded(0x00202d3a, dp(4)); setOnClickListener { action() }
-            layoutParams = LinearLayout.LayoutParams(-2, dp(69)).apply { setMargins(dp(2), 0, dp(2), 0) }
-        }
-        item.addView(TextView(this).apply {
-            text = symbol; textSize = 23f; gravity = Gravity.CENTER
-            setTextColor(if (symbol in listOf("＋", "✚", "⬡")) 0xff62c58a.toInt() else 0xffd8e5ef.toInt())
-        }, LinearLayout.LayoutParams(-1, dp(38)))
-        item.addView(TextView(this).apply { text = label; textSize = 10f; gravity = Gravity.CENTER; setTextColor(uiText); maxLines = 1 })
-        ribbonPanel.addView(item)
-    }
-'''
-new_ribbon = '''    private fun ribbonTool(symbol: String, label: String, action: () -> Unit) {
-        val item = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             setPadding(dp(2), dp(2), dp(2), dp(1))
@@ -119,6 +105,18 @@ new_ribbon = '''    private fun ribbonTool(symbol: String, label: String, action
         ribbonPanel.addView(item)
     }
 '''
-replace_once(old_ribbon, new_ribbon, "ArcGIS-inspired ribbon tool tile")
-main_path.write_text(main, encoding="utf-8")
-print("Temporary editing lifecycle and ribbon UI patch applied.")
+new_ribbon = '''    private fun ribbonTool(symbol: String, label: String, action: () -> Unit) {
+        val item = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; setPadding(dp(7), dp(3), dp(7), dp(2))
+            background = rounded(0x00202d3a, dp(4)); setOnClickListener { action() }
+            layoutParams = LinearLayout.LayoutParams(-2, dp(69)).apply { setMargins(dp(2), 0, dp(2), 0) }
+        }
+        item.addView(TextView(this).apply {
+            text = symbol; textSize = 23f; gravity = Gravity.CENTER
+            setTextColor(if (symbol in listOf("＋", "✚", "⬡")) 0xff62c58a.toInt() else 0xffd8e5ef.toInt())
+        }, LinearLayout.LayoutParams(-1, dp(38)))
+        item.addView(TextView(this).apply { text = label; textSize = 10f; gravity = Gravity.CENTER; setTextColor(uiText); maxLines = 1 })
+        ribbonPanel.addView(item)
+    }
+'''
+replace_once(old_ribbon, new_ribbon, "Restore original ribbon symbol icons")
