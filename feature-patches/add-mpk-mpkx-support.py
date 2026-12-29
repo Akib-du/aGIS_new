@@ -129,7 +129,7 @@ about_anchor = 'Triple("ⓘ", "About aGIS") { message("aGIS • A mobile GIS wor
 about_replacement = 'Triple("ⓘ", "About aGIS") { message("aGIS • Mobile GIS workspace\\\\nVersion: ${BuildConfig.VERSION_NAME}\\\\nBuild: ${BuildConfig.VERSION_CODE}\\\\nPackage: ${BuildConfig.APPLICATION_ID}\\\\n\\\\nViewing, managing, analysing and exporting spatial data.") }'
 if about_anchor in main:
     main = main.replace(about_anchor, about_replacement, 1)
-elif "BuildConfig.VERSION_CODE" not in main:
+elif "packageManager.getPackageInfo(packageName, 0)" not in main:
     raise SystemExit("About aGIS menu entry was not found; cannot add build identity")
 
 # Temporary project-only vector layers are valid edit targets. The source archive
@@ -154,7 +154,7 @@ if "sourceFormat = \"Temporary\"" not in prefix:
 # Add build identity in About. Kotlin string literals use single escaped
 # newline sequences, not literal backslash-n text.
 about_anchor = 'Triple("ⓘ", "About aGIS") { message("aGIS • A mobile GIS workspace for viewing, managing, analysing and exporting spatial data.") }'
-about_replacement = 'Triple("ⓘ", "About aGIS") { message("aGIS • Mobile GIS workspace\\nVersion: ${BuildConfig.VERSION_NAME}\\nBuild: ${BuildConfig.VERSION_CODE}\\nPackage: ${BuildConfig.APPLICATION_ID}\\n\\nViewing, managing, analysing and exporting spatial data.") }'
+about_replacement = r'''Triple("ⓘ", "About aGIS") { val packageInfo = packageManager.getPackageInfo(packageName, 0); /* BuildConfig.VERSION_CODE is not generated in this module. */ message("aGIS • Mobile GIS workspace\\nVersion: ${packageInfo.versionName ?: \"unknown\"}\\nBuild: ${packageInfo.versionCode}\\nPackage: $packageName\\n\\nViewing, managing, analysing and exporting spatial data.") }'''
 if about_anchor in main:
     main = main.replace(about_anchor, about_replacement, 1)
 elif "BuildConfig.VERSION_CODE" not in main:
