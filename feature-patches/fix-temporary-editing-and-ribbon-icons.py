@@ -19,12 +19,21 @@ def replace_once(old: str, new: str, label: str) -> None:
         return
     if count == 0 and label == "edit session ribbon actions":
         show_start = main.find("private fun showRibbonTab(tab: String)")
-        edit_start = main.find('            "Edit" -> {', show_start)
-        action_start = main.find("                if (editSessionActive) {", edit_start)
-        action_end = main.find("                ribbonPanel.addView(actions)", action_start)
+        edit_start = main.find('if (tab == "Edit") {', show_start)
+        if edit_start < 0:
+            edit_start = main.find('            "Edit" -> {', show_start)
+        action_start = main.find("if (editSessionActive) {", edit_start)
+        action_end = main.find("ribbonPanel.addView(actions)", action_start)
         if min(show_start, edit_start, action_start, action_end) < 0:
-            raise SystemExit("edit session ribbon action block not found after preceding patches")
-        main = main[:action_start] + new + "\n" + main[action_end:]
+            raise SystemExit(
+                "edit session ribbon action block not found after preceding patches "
+                f"(show={show_start}, edit={edit_start}, actions={action_start}, end={action_end})"
+            )
+        line_start = main.rfind("\n", 0, action_start) + 1
+        end_line = main.find("\n", action_end)
+        if end_line < 0:
+            end_line = len(main)
+        main = main[:line_start] + new + "\n" + main[end_line:]
         return
     if count != 1:
         raise SystemExit(f"{label}: expected one source match, found {count}")
