@@ -126,7 +126,7 @@ if "private fun importMpkPackage(" not in main:
 
 # Make the About panel identify the exact installed build.
 about_anchor = 'Triple("ⓘ", "About aGIS") { message("aGIS • A mobile GIS workspace for viewing, managing, analysing and exporting spatial data.") }'
-about_replacement = 'Triple("ⓘ", "About aGIS") { message("aGIS • Mobile GIS workspace\\\\nVersion: ${BuildConfig.VERSION_NAME}\\\\nBuild: ${BuildConfig.VERSION_CODE}\\\\nPackage: ${BuildConfig.APPLICATION_ID}\\\\n\\\\nViewing, managing, analysing and exporting spatial data.") }'
+about_replacement = r'''Triple("ⓘ", "About aGIS") { val packageInfo = packageManager.getPackageInfo(packageName, 0); /* BuildConfig.VERSION_CODE is not generated in this module. */ message("aGIS • Mobile GIS workspace\nVersion: ${packageInfo.versionName ?: "unknown"}\nBuild: ${packageInfo.versionCode}\nPackage: $packageName\n\nViewing, managing, analysing and exporting spatial data.") }'''
 if about_anchor in main:
     main = main.replace(about_anchor, about_replacement, 1)
 elif "packageManager.getPackageInfo(packageName, 0)" not in main:
@@ -157,7 +157,7 @@ about_anchor = 'Triple("ⓘ", "About aGIS") { message("aGIS • A mobile GIS wor
 about_replacement = r'''Triple("ⓘ", "About aGIS") { val packageInfo = packageManager.getPackageInfo(packageName, 0); /* BuildConfig.VERSION_CODE is not generated in this module. */ message("aGIS • Mobile GIS workspace\\nVersion: ${packageInfo.versionName ?: \"unknown\"}\\nBuild: ${packageInfo.versionCode}\\nPackage: $packageName\\n\\nViewing, managing, analysing and exporting spatial data.") }'''
 if about_anchor in main:
     main = main.replace(about_anchor, about_replacement, 1)
-elif "BuildConfig.VERSION_CODE" not in main:
+elif "packageManager.getPackageInfo(packageName, 0)" not in main:
     raise SystemExit("About aGIS menu anchor not found")
 
 mp.write_text(main, encoding="utf-8")
