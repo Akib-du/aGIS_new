@@ -95,27 +95,59 @@ old_ribbon = '''    private fun ribbonTool(symbol: String, label: String, action
     }
 '''
 new_ribbon = '''    private fun ribbonTool(symbol: String, label: String, action: () -> Unit) {
+        val iconRes = when (label) {
+            "Zoom In" -> R.drawable.zoom_in_16
+            "Zoom Out" -> R.drawable.zoom_out_16
+            "Pan" -> R.drawable.pan_16
+            "Full Extent" -> R.drawable.full_extent_16
+            "Add Data", "Open" -> R.drawable.add_data_16
+            "Identify" -> R.drawable.identify_16
+            "Measure" -> R.drawable.measure_16
+            "Select" -> R.drawable.select_16
+            "Clear Selection" -> R.drawable.clear_selection_16
+            "Buffer" -> R.drawable.buffer_16
+            "Clip" -> R.drawable.clip_16
+            "Merge" -> R.drawable.merge_16
+            "Attribute Table", "Table" -> R.drawable.attribute_table_16
+            "Layers", "Contents" -> R.drawable.layers_16
+            "Export Map" -> R.drawable.export_map_16
+            "Georeference" -> R.drawable.georeference_16
+            "Edit Vertices" -> R.drawable.edit_vertices_16
+            "Save", "Save Edits" -> R.drawable.save_16
+            "Print" -> R.drawable.print_16
+            "Settings" -> R.drawable.settings_16
+            "Search" -> R.drawable.search_16
+            "Bookmark" -> R.drawable.bookmark_16
+            "Go To XY" -> R.drawable.go_to_xy_16
+            "Symbology" -> R.drawable.symbology_16
+            else -> 0
+        }
         val item = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setPadding(dp(6), dp(4), dp(6), dp(3))
-            background = rounded(uiPanel2, dp(6))
+            setPadding(dp(2), dp(2), dp(2), dp(1))
+            background = rounded(0x00000000, dp(3))
             isClickable = true
             isFocusable = true
             contentDescription = label
             tooltipText = label
-            setOnClickListener { background = rounded(uiBlue, dp(6)); action() }
-            layoutParams = LinearLayout.LayoutParams(dp(76), dp(76)).apply { setMargins(dp(3), dp(2), dp(3), dp(2)) }
+            setOnClickListener { action() }
+            layoutParams = LinearLayout.LayoutParams(dp(56), dp(54)).apply { setMargins(dp(1), dp(1), dp(1), dp(1)) }
         }
-        val icon = ImageView(this).apply {
-            setImageDrawable(RibbonGlyphDrawable(label, if (label in listOf("Create Layer", "Point", "Line", "Polygon", "Finish Sketch")) 0xff58b889.toInt() else 0xff4a9de6.toInt()))
-            scaleType = ImageView.ScaleType.FIT_CENTER
-            contentDescription = label
+        if (iconRes != 0) {
+            item.addView(ImageView(this).apply {
+                setImageResource(iconRes)
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                contentDescription = label
+            }, LinearLayout.LayoutParams(dp(22), dp(22)))
+        } else {
+            item.addView(TextView(this).apply {
+                text = symbol; textSize = 16f; gravity = Gravity.CENTER; setTextColor(uiText)
+            }, LinearLayout.LayoutParams(dp(22), dp(22)))
         }
-        item.addView(icon, LinearLayout.LayoutParams(dp(34), dp(36)))
         item.addView(TextView(this).apply {
-            text = label; textSize = 9.5f; gravity = Gravity.CENTER; setTextColor(uiText); maxLines = 2
-        }, LinearLayout.LayoutParams(-1, dp(29)))
+            text = label; textSize = 8f; gravity = Gravity.CENTER; setTextColor(uiText); maxLines = 2
+        }, LinearLayout.LayoutParams(-1, dp(27)))
         ribbonPanel.addView(item)
     }
 '''
