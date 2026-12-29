@@ -138,4 +138,5 @@ elif new_ribbon in main:
 else:
     raise SystemExit("ribbonTool implementation did not match either the glyph or original-symbol layout")
 
-
+main_path.write_text(main, encoding="utf-8")
+print("Temporary editing lifecycle and original ribbon symbol icons applied.", flush=True)
